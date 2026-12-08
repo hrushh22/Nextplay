@@ -12,6 +12,7 @@ dev = ["ruff==0.16.*", "mypy==2.*", "pytest==9.*"]
 kaggle = ["kaggle==2.2.5", "six"]
 dvc = ["dvc==3.*"]
 bpr = ["implicit==0.7.*", "threadpoolctl"]
+tracking = ["mlflow-skinny", "sqlalchemy", "alembic"]
 
 [build-system]
 requires = ["hatchling"]
@@ -34,6 +35,6 @@ files = ["src", "tests"]
 testpaths = ["tests"]
 
 [[tool.mypy.overrides]]
-module = ["scipy.*", "implicit.*"]
+module = ["scipy.*", "implicit.*", "mlflow.*", "torch.*", "transformers.*"]
 ignore_missing_imports = true
 follow_imports = "skip"

@@ -30,23 +30,30 @@ PACKAGES = ["polars", "orjson", "numpy", "scipy"]
 STEPS: dict[str, dict[str, Any]] = {
     "data": {"module": "nextplay.data.build", "packages": [], "needs": [], "folder": ""},
     "baselines": {"module": "nextplay.baselines", "packages": ["implicit"], "needs": ["data"], "folder": "val"},
+    # uses the torch and transformers already on Kaggle's own Python; their versions are recorded in embed.json
+    "embed": {"module": "nextplay.embed", "packages": [], "needs": ["data"], "folder": "embed", "system": True},
 }
 SCRATCH = Path("/Volumes/DevTools/scratch/nextplay")
 
 TEMPLATE = """import base64, io, json, os, subprocess, sys, tarfile
 
-COMMIT, PACKAGES, ARGS, BUNDLE = json.loads({payload!r})
+COMMIT, PACKAGES, ARGS, BUNDLE, SYSTEM = json.loads({payload!r})
 print("nextplay code at", COMMIT, flush=True)
 tarfile.open(fileobj=io.BytesIO(base64.b64decode(BUNDLE)), mode="r:gz").extractall("/tmp/nextplay", filter="data")
 def sh(*cmd, **kw):
     subprocess.run(cmd, check=True, **kw)
 
 
-sh(sys.executable, "-m", "pip", "install", "-q", "uv")
-sh(sys.executable, "-m", "uv", "venv", "-q", "--python", "3.12", "/tmp/py312")
-sh(sys.executable, "-m", "uv", "pip", "install", "-q", "--python", "/tmp/py312/bin/python", *PACKAGES)
+if SYSTEM:
+    python = sys.executable
+    sh(python, "-m", "pip", "install", "-q", *PACKAGES)
+else:
+    python = "/tmp/py312/bin/python"
+    sh(sys.executable, "-m", "pip", "install", "-q", "uv")
+    sh(sys.executable, "-m", "uv", "venv", "-q", "--python", "3.12", "/tmp/py312")
+    sh(sys.executable, "-m", "uv", "pip", "install", "-q", "--python", python, *PACKAGES)
 env = dict(os.environ, PYTHONPATH="/tmp/nextplay/src", NEXTPLAY_COMMIT=COMMIT, OPENBLAS_NUM_THREADS="1")
-sh("/tmp/py312/bin/python", "-u", "-m", *ARGS, env=env)
+sh(python, "-u", "-m", *ARGS, env=env)
 """
 
 
@@ -64,14 +71,18 @@ def slug(category: str) -> str:
     return category.lower().replace("_", "-")
 
 
-def write_job(folder: Path, name: str, args: list[str], packages: list[str], sources: list[str]) -> str:
+def write_job(
+    folder: Path, name: str, args: list[str], packages: list[str], sources: list[str], system: bool = False
+) -> str:
     if git("status", "--porcelain", "src"):
         sys.exit("src/ has uncommitted changes: commit first, so the job's code matches a commit")
     commit = git("rev-parse", "HEAD")
     bundle = subprocess.run(
         ["git", "archive", "--format=tar.gz", commit, "src"], cwd=ROOT, check=True, capture_output=True
     )
-    payload = json.dumps([commit, pinned(PACKAGES + packages), args, base64.b64encode(bundle.stdout).decode()])
+    # on Kaggle's own Python only the small libraries are installed, so its numpy and torch stay consistent
+    names = ["polars", "orjson"] if system else PACKAGES + packages
+    payload = json.dumps([commit, pinned(names), args, base64.b64encode(bundle.stdout).decode(), system])
     folder.mkdir(parents=True, exist_ok=True)
     (folder / "job.py").write_text(TEMPLATE.format(payload=payload), encoding="utf-8")
     metadata = {
@@ -153,7 +164,7 @@ def main() -> None:
         module_args += ["--category", args.category]
     folder = ROOT / "runs/jobs" / name
     sources = [f"nextplay-{need}-{slug(args.category)}" for need in step["needs"]]
-    commit = write_job(folder, name, module_args, step["packages"], sources)
+    commit = write_job(folder, name, module_args, step["packages"], sources, step.get("system", False))
     print(f"{name}: code at {commit[:7]}")
     if args.dry_run:
         return

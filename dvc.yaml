@@ -34,3 +34,11 @@ stages:
     outs:
       - results/video_games/val:
           cache: false
+  embed_video_games:
+    cmd: python scripts/kaggle_job.py embed --category Video_Games --wait
+    deps:
+      - src/nextplay/embed.py
+      - results/video_games/manifest.json
+    outs:
+      - results/video_games/embed/embed.json:
+          cache: false
