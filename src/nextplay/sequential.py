@@ -1,0 +1,103 @@
+"""Tune SASRec on validation (NDCG@10), then train the chosen setting with 3 seeds.
+
+python -m nextplay.sequential --out results
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+from dataclasses import replace
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+import polars as pl
+import torch
+
+from nextplay.baselines import SLICES
+from nextplay.eval.protocol import Data, eval_set, evaluate, load_data, popularity_order
+from nextplay.eval.report import compare, ranks_table, summarize, write_ranks
+from nextplay.eval.stats import RESAMPLES
+from nextplay.models import sasrec
+
+SEEDS = (0, 1, 2)
+
+
+def run(
+    data: Data,
+    out: Path,
+    options: list[sasrec.Config],
+    others: dict[str, list[pl.DataFrame]],
+    monitor_events: int,
+    resamples: int,
+    meta: dict[str, Any],
+    device: str = "cpu",
+) -> None:
+    out.mkdir(parents=True, exist_ok=True)
+    full = eval_set(data, 1)
+    monitor = full.subset(monitor_events)
+    backfill = popularity_order(data, full.cutoff)
+    tuning: list[dict[str, Any]] = []
+    scores_by_option: list[float] = []
+    for cfg in options:
+        _, log, _ = sasrec.train(cfg, data, full.cutoff, monitor, backfill, device)
+        scores_by_option.append(max(e["ndcg@10"] for e in log))
+        tuning.append({"config": cfg.to_json(), "ndcg@10": scores_by_option[-1], "epochs": log})
+        (out / "tuning_sasrec.json").write_text(json.dumps(tuning, indent=1) + "\n", encoding="utf-8")
+    chosen = options[int(np.argmax(scores_by_option))]
+
+    ranks, coverage = [], []
+    for seed in SEEDS:
+        model, _, recommend = sasrec.train(replace(chosen, seed=seed), data, full.cutoff, monitor, backfill, device)
+        scores = evaluate(recommend, full, backfill)
+        ranks.append(ranks_table(full, scores))
+        coverage.append(scores.coverage_at_10)
+        write_ranks(out / f"ranks_sasrec_s{seed}.parquet", ranks[-1])
+        torch.save({"config": chosen.to_json(), "state": model.state_dict()}, out / f"sasrec_s{seed}.pt")
+    summary = {
+        "system": "sasrec",
+        "window": 1,
+        "config": chosen.to_json(),
+        "seeds": list(SEEDS),
+        "coverage@10": float(np.mean(coverage)),
+        "slices": summarize(ranks, resamples=resamples, **SLICES),
+        "tuning": tuning,
+    } | meta
+    (out / "summary_sasrec.json").write_text(json.dumps(summary, indent=1) + "\n", encoding="utf-8")
+    diffs = {f"sasrec - {name}": compare(ranks, other, resamples=resamples, **SLICES) for name, other in others.items()}
+    (out / "differences_sasrec.json").write_text(json.dumps(diffs, indent=1) + "\n", encoding="utf-8")
+
+
+def find_ranks(folder: Path) -> dict[str, list[pl.DataFrame]]:
+    """Rank files below `folder`, grouped by system (seeds together)."""
+    grouped: dict[str, list[pl.DataFrame]] = {}
+    for path in sorted(folder.rglob("ranks_*.parquet")):
+        name = path.stem.removeprefix("ranks_").split("_s")[0]
+        if name in ("popularity", "covisitation", "twotower"):
+            grouped.setdefault(name, []).append(pl.read_parquet(path))
+    return grouped
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--data", type=Path, help="folder with events/items parquet (found if omitted)")
+    ap.add_argument("--split", type=Path)
+    ap.add_argument("--others", type=Path, default=Path("/kaggle/input"), help="where other systems' ranks are")
+    ap.add_argument("--out", type=Path, required=True)
+    ap.add_argument("--monitor-events", type=int, default=20_000)
+    ap.add_argument("--resamples", type=int, default=RESAMPLES)
+    args = ap.parse_args()
+    folder = args.data or next(Path("/kaggle/input").rglob("events.parquet")).parent
+    split = json.loads((args.split or folder.parent / "split.json").read_text(encoding="utf-8"))
+    device = "cuda" if torch.cuda.is_available() else "cpu"
+    base = sasrec.Config()
+    options = [replace(base, dim=d, dropout=p) for d in (64, 128) for p in (0.2, 0.5)]
+    meta = {"code_commit": os.environ.get("NEXTPLAY_COMMIT", "local"), "torch": torch.__version__, "device": device}
+    data = load_data(folder, split)
+    run(data, args.out, options, find_ranks(args.others), args.monitor_events, args.resamples, meta, device)
+
+
+if __name__ == "__main__":
+    main()

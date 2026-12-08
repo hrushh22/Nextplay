@@ -39,6 +39,14 @@ STEPS: dict[str, dict[str, Any]] = {
         "folder": "twotower",
         "system": True,
     },
+    "sasrec": {
+        "module": "nextplay.sequential",
+        "packages": [],
+        "needs": ["data", "baselines", "twotower"],
+        "folder": "sasrec",
+        "system": True,
+        "gpu": True,
+    },
 }
 SCRATCH = Path("/Volumes/DevTools/scratch/nextplay")
 
@@ -79,7 +87,13 @@ def slug(category: str) -> str:
 
 
 def write_job(
-    folder: Path, name: str, args: list[str], packages: list[str], sources: list[str], system: bool = False
+    folder: Path,
+    name: str,
+    args: list[str],
+    packages: list[str],
+    sources: list[str],
+    system: bool = False,
+    gpu: bool = False,
 ) -> str:
     if git("status", "--porcelain", "src"):
         sys.exit("src/ has uncommitted changes: commit first, so the job's code matches a commit")
@@ -99,7 +113,7 @@ def write_job(
         "language": "python",
         "kernel_type": "script",
         "is_private": True,
-        "enable_gpu": False,
+        "enable_gpu": gpu,
         "enable_internet": True,
         "dataset_sources": [],
         "competition_sources": [],
@@ -171,7 +185,9 @@ def main() -> None:
         module_args += ["--category", args.category]
     folder = ROOT / "runs/jobs" / name
     sources = [f"nextplay-{need}-{slug(args.category)}" for need in step["needs"]]
-    commit = write_job(folder, name, module_args, step["packages"], sources, step.get("system", False))
+    commit = write_job(
+        folder, name, module_args, step["packages"], sources, step.get("system", False), step.get("gpu", False)
+    )
     print(f"{name}: code at {commit[:7]}")
     if args.dry_run:
         return

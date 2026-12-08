@@ -29,8 +29,9 @@ NAMES = {
     "covisitation": "Co-visitation",
     "bpr": "BPR matrix factorisation",
     "twotower": "Two-tower (retrieval only, 3 seeds)",
+    "sasrec": "SASRec (3 seeds)",
 }
-FOLDERS = {"twotower": "twotower"}  # every other system is in val/
+FOLDERS = {"twotower": "twotower", "sasrec": "sasrec"}  # every other system is in val/
 COLUMNS = [("all", "ndcg@10"), ("all", "recall@50"), ("all", "recall@100"), ("cold", "recall@50")]
 
 
