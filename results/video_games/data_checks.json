@@ -1,0 +1,37 @@
+{
+ "windows_ordered": {
+  "passed": true
+ },
+ "eval_windows_large_enough": {
+  "passed": true,
+  "months": 6
+ },
+ "events_inside_their_window": {
+  "passed": true,
+  "violations": 0
+ },
+ "no_repeat_pairs": {
+  "passed": true,
+  "violations": 0
+ },
+ "kcore_uses_train_window_only": {
+  "passed": true,
+  "core_events_outside_train": 0
+ },
+ "history_strictly_before_event": {
+  "passed": true,
+  "violations": 0
+ },
+ "crawl_time_fields_absent": {
+  "passed": true,
+  "present": []
+ },
+ "targets_in_catalog_at_event_time": {
+  "passed": true,
+  "violations": 0
+ },
+ "catalog_items_have_titles": {
+  "passed": true,
+  "violations": 0
+ }
+}

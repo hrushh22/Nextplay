@@ -1,0 +1,56 @@
+schema: '2.0'
+stages:
+  data_video_games:
+    cmd: python scripts/kaggle_job.py data --category Video_Games --wait
+    deps:
+    - path: scripts/kaggle_job.py
+      hash: md5
+      md5: 67cd784886ed738e8ecd29961e5555de
+      size: 5659
+      isexec: true
+    - path: src/nextplay/data
+      hash: md5
+      md5: 95008487f37403615fb36c048c663819.dir
+      size: 31613
+      nfiles: 7
+    outs:
+    - path: results/video_games/data_card.json
+      hash: md5
+      md5: c50c24cccdaeec81890bf8422e2e7c39
+      size: 17017
+      isexec: true
+    - path: results/video_games/data_checks.json
+      hash: md5
+      md5: c2dbbdca5289a1cc9fede748779b8336
+      size: 635
+      isexec: true
+    - path: results/video_games/manifest.json
+      hash: md5
+      md5: 5bf60ad5a16699ae3022e8c8fc8ccfd1
+      size: 553
+      isexec: true
+    - path: results/video_games/split.json
+      hash: md5
+      md5: c1b7e57a7f1734ee5b3ec8a0f41e9b0e
+      size: 263
+      isexec: true
+  card_video_games:
+    cmd: python -m nextplay.data.card results/video_games/data_card.json 
+      docs/data_card_video_games.md
+    deps:
+    - path: results/video_games/data_card.json
+      hash: md5
+      md5: c50c24cccdaeec81890bf8422e2e7c39
+      size: 17017
+      isexec: true
+    - path: src/nextplay/data/card.py
+      hash: md5
+      md5: 2abd0c5c984848555a84ce136d0bd8c9
+      size: 10391
+      isexec: true
+    outs:
+    - path: docs/data_card_video_games.md
+      hash: md5
+      md5: dcb716ad821f56802ea990df2a3b7adf
+      size: 4273
+      isexec: true

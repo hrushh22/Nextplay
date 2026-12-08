@@ -1,0 +1,20 @@
+{
+ "source": {
+  "repo": "McAuley-Lab/Amazon-Reviews-2023",
+  "revision": "2b6d039ed471f2ba5fd2acb718bf33b0a7e5598e",
+  "category": "Video_Games"
+ },
+ "code_commit": "e2ece51eb4a271eb31b60db8a4ee75dbfa26ee96",
+ "events": {
+  "rows": 4554712,
+  "sha256": "59f45ac5274e6466b0f8aa3ebbc0079c8ec6349e2004340df5710d63fee00751"
+ },
+ "items": {
+  "rows": 137260,
+  "sha256": "2f2e14b2a1d82464f1f1dce3b19cb1738c4f0345942bec67bde508c725ee4e01"
+ },
+ "users": {
+  "rows": 2766433,
+  "sha256": "65823bd2ccc7c0104af213f5bc1cb42516822bbd2cda1eb3f71db00fa94203fd"
+ }
+}
