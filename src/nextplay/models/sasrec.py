@@ -33,7 +33,7 @@ class Config:
     train_days: int | None = None
     batch: int = 256
     lr: float = 1e-3
-    max_epochs: int = 60
+    max_epochs: int = 30
     patience: int = 3
     seed: int = 0
 

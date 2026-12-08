@@ -8,6 +8,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import time
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
@@ -17,7 +18,7 @@ import polars as pl
 import torch
 
 from nextplay.baselines import SLICES
-from nextplay.eval.protocol import Data, eval_set, evaluate, load_data, popularity_order
+from nextplay.eval.protocol import Data, Recommender, eval_set, evaluate, load_data, popularity_order
 from nextplay.eval.report import compare, ranks_table, summarize, write_ranks
 from nextplay.eval.stats import RESAMPLES
 from nextplay.models import sasrec
@@ -34,15 +35,23 @@ def run(
     resamples: int,
     meta: dict[str, Any],
     device: str = "cpu",
+    tuning_hours: float = float("inf"),
 ) -> None:
+    """Options left when `tuning_hours` have passed are skipped, so the seeds always get their time."""
+    started = time.time()
     out.mkdir(parents=True, exist_ok=True)
     full = eval_set(data, 1)
     monitor = full.subset(monitor_events)
     backfill = popularity_order(data, full.cutoff)
     tuning: list[dict[str, Any]] = []
     scores_by_option: list[float] = []
+    trained: dict[sasrec.Config, tuple[sasrec.SASRec, Recommender]] = {}
     for cfg in options:
-        _, log, _ = sasrec.train(cfg, data, full.cutoff, monitor, backfill, device)
+        if tuning and time.time() - started > tuning_hours * 3600:
+            print(f"tuning time used up: skipping {cfg}", flush=True)
+            continue
+        model, log, recommend = sasrec.train(cfg, data, full.cutoff, monitor, backfill, device)
+        trained[cfg] = (model, recommend)
         scores_by_option.append(max(e["ndcg@10"] for e in log))
         tuning.append({"config": cfg.to_json(), "ndcg@10": scores_by_option[-1], "epochs": log})
         (out / "tuning_sasrec.json").write_text(json.dumps(tuning, indent=1) + "\n", encoding="utf-8")
@@ -50,7 +59,11 @@ def run(
 
     ranks, coverage = [], []
     for seed in SEEDS:
-        model, _, recommend = sasrec.train(replace(chosen, seed=seed), data, full.cutoff, monitor, backfill, device)
+        cfg = replace(chosen, seed=seed)
+        if cfg in trained:
+            model, recommend = trained[cfg]
+        else:
+            model, _, recommend = sasrec.train(cfg, data, full.cutoff, monitor, backfill, device)
         scores = evaluate(recommend, full, backfill)
         ranks.append(ranks_table(full, scores))
         coverage.append(scores.coverage_at_10)
@@ -88,6 +101,7 @@ def main() -> None:
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--monitor-events", type=int, default=20_000)
     ap.add_argument("--resamples", type=int, default=RESAMPLES)
+    ap.add_argument("--tuning-hours", type=float, default=1.25)
     args = ap.parse_args()
     folder = args.data or next(Path("/kaggle/input").rglob("events.parquet")).parent
     split = json.loads((args.split or folder.parent / "split.json").read_text(encoding="utf-8"))
@@ -96,7 +110,8 @@ def main() -> None:
     options = [replace(base, dim=d, dropout=p) for d in (64, 128) for p in (0.2, 0.5)]
     meta = {"code_commit": os.environ.get("NEXTPLAY_COMMIT", "local"), "torch": torch.__version__, "device": device}
     data = load_data(folder, split)
-    run(data, args.out, options, find_ranks(args.others), args.monitor_events, args.resamples, meta, device)
+    others = find_ranks(args.others)
+    run(data, args.out, options, others, args.monitor_events, args.resamples, meta, device, args.tuning_hours)
 
 
 if __name__ == "__main__":

@@ -42,10 +42,11 @@ STEPS: dict[str, dict[str, Any]] = {
     "sasrec": {
         "module": "nextplay.sequential",
         "packages": [],
-        "needs": ["data", "baselines", "twotower"],
+        "needs": ["data", "baselines"],
         "folder": "sasrec",
         "system": True,
         "gpu": True,
+        "max_hours": 3,  # the weekly GPU quota is shared, so a stuck job must not drain it
     },
 }
 SCRATCH = Path("/Volumes/DevTools/scratch/nextplay")
@@ -191,7 +192,10 @@ def main() -> None:
     print(f"{name}: code at {commit[:7]}")
     if args.dry_run:
         return
-    subprocess.run(["kaggle", "kernels", "push", "-p", str(folder)], check=True)
+    push = ["kaggle", "kernels", "push", "-p", str(folder)]
+    if step.get("gpu"):  # the default can be a P100, which current torch builds no longer support
+        push += ["--accelerator", "NvidiaTeslaT4", "--timeout", str(int(step["max_hours"] * 3600))]
+    subprocess.run(push, check=True)
     if args.wait:
         line, tmp = wait(name, commit)
         print(line)
