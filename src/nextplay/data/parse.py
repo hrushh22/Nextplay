@@ -16,7 +16,8 @@ import orjson
 import polars as pl
 
 BANNED_META_FIELDS = frozenset({"average_rating", "rating_number", "price", "images", "videos", "bought_together"})
-BANNED_DETAIL_KEYS = frozenset({"best sellers rank", "customer reviews"})  # crawl-time popularity, not item facts
+# product-details keys that describe the item at crawl time (2023), not at interaction time
+BANNED_DETAIL_KEYS = frozenset({"best sellers rank", "customer reviews", "pricing", "is discontinued by manufacturer"})
 DATE_KEYS = ("date first available", "release date")
 DATE_FORMATS = ("%B %d, %Y", "%b %d, %Y", "%d %B %Y", "%Y-%m-%d", "%m/%d/%Y", "%B %Y")
 EARLIEST_DATE_MS = int(datetime(1995, 1, 1, tzinfo=UTC).timestamp() * 1000)
@@ -126,6 +127,8 @@ def parse_meta(raw: Iterable[bytes]) -> tuple[pl.DataFrame, Counter[str]]:
         cols["title"].append(title)
         cols["store"].append(store)
         cols["categories"].append(" > ".join(categories))
-        cols["text"].append(item_text(title, store, categories, _strings(r.get("features")), _strings(r.get("description"))))
+        cols["text"].append(
+            item_text(title, store, categories, _strings(r.get("features")), _strings(r.get("description")))
+        )
         cols["listed_at"].append(listed_at(details))
     return pl.DataFrame(cols, schema=ITEM_SCHEMA), detail_keys

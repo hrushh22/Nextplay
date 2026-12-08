@@ -8,7 +8,7 @@ import polars as pl
 import pytest
 
 from nextplay.data.build import run
-from nextplay.data.card import render
+from nextplay.data.card import low_volume_months, render
 from nextplay.data.checks import run_checks
 from nextplay.data.parse import BANNED_META_FIELDS, parse_date, parse_meta, parse_reviews
 from nextplay.data.split import (
@@ -192,6 +192,11 @@ def test_checks_pass_on_clean_data_and_catch_leaks() -> None:
     assert not run_checks(core_in_val, items, split, SMALL)["kcore_uses_train_window_only"]["passed"]
     shifted = events.with_columns(pl.when(pl.col("prior") > 0).then(pl.col("prior") + 1).otherwise(0).alias("prior"))
     assert not run_checks(shifted, items, split, SMALL)["history_strictly_before_event"]["passed"]
+
+
+def test_low_volume_months_flags_a_crawl_tail() -> None:
+    monthly = [(f"2020-{m:02d}", 100) for m in range(1, 13)] + [("2021-01", 90), ("2021-02", 40)]
+    assert low_volume_months(monthly) == [["2021-02", 40, 100]]
 
 
 def test_build_end_to_end(tmp_path: Path) -> None:

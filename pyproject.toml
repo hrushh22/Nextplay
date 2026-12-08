@@ -10,6 +10,7 @@ dependencies = ["polars==1.*", "orjson==3.*"]
 [dependency-groups]
 dev = ["ruff==0.16.*", "mypy==2.*", "pytest==9.*"]
 kaggle = ["kaggle==2.2.5", "six"]
+dvc = ["dvc==3.*"]
 
 [build-system]
 requires = ["hatchling"]

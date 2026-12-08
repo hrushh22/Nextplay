@@ -68,7 +68,9 @@ def to_ms(d: datetime) -> int:
     return int(d.timestamp() * 1000)
 
 
-def prepare(reviews: pl.DataFrame, meta: pl.DataFrame) -> tuple[pl.DataFrame, pl.DataFrame, pl.DataFrame, dict[str, int]]:
+def prepare(
+    reviews: pl.DataFrame, meta: pl.DataFrame
+) -> tuple[pl.DataFrame, pl.DataFrame, pl.DataFrame, dict[str, int]]:
     """Keep catalogue items (non-empty title) and their reviews, drop repeat (user, item) pairs (first one stays),
     and give users and items dense integer ids in sorted order. Returns events, items, users and counts."""
     items = meta.filter(pl.col("title").str.len_chars() > 0).sort("item_id")
@@ -77,7 +79,9 @@ def prepare(reviews: pl.DataFrame, meta: pl.DataFrame) -> tuple[pl.DataFrame, pl
     deduped = known.sort("user_id", "item_id", "ts").unique(["user_id", "item_id"], keep="first", maintain_order=True)
     users = deduped.select("user_id").unique().sort("user_id").with_row_index("user")
     users = users.with_columns(pl.col("user").cast(pl.Int32))
-    events = deduped.join(users, on="user_id").select("user", "item", "ts", "rating", "verified").sort("ts", "user", "item")
+    events = (
+        deduped.join(users, on="user_id").select("user", "item", "ts", "rating", "verified").sort("ts", "user", "item")
+    )
     counts = {
         "reviews_read": reviews.height,
         "meta_items_read": meta.height,
@@ -127,7 +131,10 @@ def choose_windows(events: pl.DataFrame, rule: Rule) -> tuple[Split, list[dict[s
         t3, t2, t1 = add_months(end, -w), add_months(end, -2 * w), add_months(end, -3 * w)
         bounds = [(to_ms(t1), to_ms(t2)), (to_ms(t2), to_ms(t3)), (to_ms(t3), to_ms(end))]
         stats = [window_stats(events, a, b) for a, b in bounds]
-        ok = all(s["evaluable_events"] >= rule.min_eval_events and s["cold_evaluable_events"] >= rule.min_cold_events for s in stats)
+        ok = all(
+            s["evaluable_events"] >= rule.min_eval_events and s["cold_evaluable_events"] >= rule.min_cold_events
+            for s in stats
+        )
         tried.append({"months": w, "ok": ok, "val": stats[0], "test": stats[1], "holdout": stats[2]})
         if ok:
             return Split(to_ms(t1), to_ms(t2), to_ms(t3), to_ms(end), w, True, partial), tried
@@ -174,7 +181,10 @@ def add_availability(items: pl.DataFrame, events: pl.DataFrame) -> pl.DataFrame:
     items = items.join(first, on="item", how="left")
     return items.with_columns(
         pl.min_horizontal("listed_at", "first_ts").alias("available_at"),
-        pl.when(pl.col("listed_at").is_not_null() & (pl.col("first_ts").is_null() | (pl.col("listed_at") <= pl.col("first_ts"))))
+        pl.when(
+            pl.col("listed_at").is_not_null()
+            & (pl.col("first_ts").is_null() | (pl.col("listed_at") <= pl.col("first_ts")))
+        )
         .then(pl.lit("listed"))
         .when(pl.col("first_ts").is_not_null())
         .then(pl.lit("first_event"))

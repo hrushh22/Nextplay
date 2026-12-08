@@ -20,7 +20,16 @@ from nextplay.data import source
 from nextplay.data.card import build_card
 from nextplay.data.checks import run_checks
 from nextplay.data.parse import parse_meta, parse_reviews
-from nextplay.data.split import Rule, add_availability, annotate, assign_windows, choose_windows, mark_core, monthly_counts, prepare
+from nextplay.data.split import (
+    Rule,
+    add_availability,
+    annotate,
+    assign_windows,
+    choose_windows,
+    mark_core,
+    monthly_counts,
+    prepare,
+)
 
 
 def _sha256(path: Path) -> str:

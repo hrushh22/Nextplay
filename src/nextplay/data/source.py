@@ -13,7 +13,9 @@ REVISION = "2b6d039ed471f2ba5fd2acb718bf33b0a7e5598e"  # pinned 2026-12-08
 
 def url(category: str, kind: str) -> str:
     """kind is 'reviews' or 'meta'."""
-    path = f"raw/review_categories/{category}.jsonl" if kind == "reviews" else f"raw/meta_categories/meta_{category}.jsonl"
+    path = (
+        f"raw/review_categories/{category}.jsonl" if kind == "reviews" else f"raw/meta_categories/meta_{category}.jsonl"
+    )
     return f"https://huggingface.co/datasets/{REPO}/resolve/{REVISION}/{path}"
 
 
