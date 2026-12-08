@@ -9,9 +9,9 @@ __pycache__/
 .pytest_cache/
 .ruff_cache/
 # datasets and artifacts are rebuilt by the pipeline, never committed
-data/
-runs/
-mlruns/
+/data/
+/runs/
+/mlruns/
 mlflow.db
 *.pt
 *.onnx
