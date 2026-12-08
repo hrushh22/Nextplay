@@ -1,0 +1,26 @@
+# Each data stage runs on a free Kaggle CPU session (see scripts/kaggle_job.py). The parquet tables stay on Kaggle;
+# DVC tracks the JSON results, whose manifest pins every table's sha256.
+stages:
+  data_video_games:
+    cmd: python scripts/kaggle_job.py data --category Video_Games --wait
+    deps:
+      - src/nextplay/data
+      - scripts/kaggle_job.py
+    outs:
+      - results/video_games/split.json:
+          cache: false
+      - results/video_games/manifest.json:
+          cache: false
+    metrics:
+      - results/video_games/data_checks.json:
+          cache: false
+      - results/video_games/data_card.json:
+          cache: false
+  card_video_games:
+    cmd: python -m nextplay.data.card results/video_games/data_card.json docs/data_card_video_games.md
+    deps:
+      - src/nextplay/data/card.py
+      - results/video_games/data_card.json
+    outs:
+      - docs/data_card_video_games.md:
+          cache: false

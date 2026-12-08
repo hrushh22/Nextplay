@@ -5,10 +5,11 @@ description = "Two-stage recommender vs semantic-ID generative retrieval on Amaz
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.12,<3.13"
-dependencies = []
+dependencies = ["polars==1.*", "orjson==3.*"]
 
 [dependency-groups]
 dev = ["ruff==0.16.*", "mypy==2.*", "pytest==9.*"]
+kaggle = ["kaggle==2.2.5", "six"]
 
 [build-system]
 requires = ["hatchling"]
