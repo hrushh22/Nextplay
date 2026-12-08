@@ -24,6 +24,15 @@ def test_sequences_hold_only_training_events() -> None:
     assert (index[unseen] == sasrec.UNK).all()
 
 
+def test_batches_respect_both_limits() -> None:
+    lengths = np.array([2, 2, 2, 3, 6, 6, 51])
+    batches = sasrec.make_batches(lengths, np.argsort(lengths, kind="stable"), batch=3, max_positions=8)
+    assert sorted(np.concatenate(batches).tolist()) == list(range(7))  # every sequence exactly once
+    for b in batches:
+        assert len(b) <= 3
+        assert len(b) == 1 or len(b) * (lengths[b].max() - 1) <= 8
+
+
 def test_the_model_is_causal() -> None:
     model = sasrec.SASRec(SMALL, 20).eval()
     a = torch.tensor([[2, 3, 4, 5]])

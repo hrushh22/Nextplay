@@ -32,6 +32,7 @@ class Config:
     dropout: float = 0.2
     train_days: int | None = None
     batch: int = 256
+    max_positions: int = 4096  # per batch: each position is scored against the whole catalogue (GPU memory)
     lr: float = 1e-3
     max_epochs: int = 30
     patience: int = 3
@@ -58,6 +59,19 @@ def sequences(data: Data, cutoff: int, length: int, train_days: int | None, inde
     starts = np.flatnonzero(np.r_[True, users[1:] != users[:-1]])
     ends = np.r_[starts[1:], len(users)]
     return [items[max(a, b - length - 1) : b] for a, b in zip(starts, ends, strict=True) if b - a >= 2]
+
+
+def make_batches(lengths: Ints, order: Ints, batch: int, max_positions: int) -> list[Ints]:
+    """Cut `order` (shortest first) into batches of at most `batch` sequences and about `max_positions` padded
+    input positions. A single sequence longer than the budget still forms its own batch."""
+    batches, start = [], 0
+    for end in range(1, len(order) + 1):
+        full = end - start > batch or (end - start) * (lengths[order[end - 1]] - 1) > max_positions
+        if full and end - 1 > start:
+            batches.append(order[start : end - 1])
+            start = end - 1
+    batches.append(order[start:])
+    return batches
 
 
 def pad(rows: Sequence[Ints]) -> Tensor:
@@ -135,7 +149,7 @@ def train(
         model.train()
         # batches of similar length (less padding), in a new order every epoch
         order = np.lexsort((rng.random(len(rows)), lengths))
-        batches = [order[i : i + cfg.batch] for i in range(0, len(order), cfg.batch)]
+        batches = make_batches(lengths, order, cfg.batch, cfg.max_positions)
         for b in rng.permutation(len(batches)):
             loss = loss_for(model, pad([rows[i] for i in batches[b]]).to(device))
             optimizer.zero_grad()
