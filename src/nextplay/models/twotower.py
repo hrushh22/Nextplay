@@ -188,9 +188,10 @@ def monitor_recall(model: TwoTower, monitor: EvalSet, backfill: Ints) -> float:
 
 
 def train(
-    cfg: Config, data: Data, text: NDArray[np.float32], cutoff: int, monitor: EvalSet, backfill: Ints
+    cfg: Config, data: Data, text: NDArray[np.float32], cutoff: int, monitor: EvalSet | None, backfill: Ints
 ) -> tuple[TwoTower, list[dict[str, float]]]:
-    """Train on events before `cutoff`, stop early on the monitor events' Recall@100, return the best epoch."""
+    """Train on events before `cutoff`, stop early on the monitor events' Recall@100, return the best epoch.
+    Without a monitor, train exactly `max_epochs` and return the last one."""
     torch.manual_seed(cfg.seed)
     rng = np.random.default_rng(cfg.seed)
     rows = training_rows(data, cutoff, cfg.train_days)
@@ -213,10 +214,14 @@ def train(
             loss.backward()
             optimizer.step()
             losses.append(float(loss.detach()))
-        recall = monitor_recall(model, monitor, backfill)
-        entry = {"epoch": epoch, "loss": float(np.mean(losses)), "recall@100": recall, "seconds": time.time() - started}
+        entry = {"epoch": epoch, "loss": float(np.mean(losses)), "seconds": time.time() - started}
+        if monitor is not None:
+            entry["recall@100"] = monitor_recall(model, monitor, backfill)
         log.append(entry)
         print(f"{cfg.name} seed {cfg.seed}: " + ", ".join(f"{k} {v:.4g}" for k, v in entry.items()), flush=True)
+        if monitor is None:
+            continue
+        recall = entry["recall@100"]
         if recall > best:
             best, waited = recall, 0
             best_state = {k: v.detach().clone() for k, v in model.state_dict().items()}
@@ -224,5 +229,6 @@ def train(
             waited += 1
             if waited >= cfg.patience:
                 break
-    model.load_state_dict(best_state)
+    if monitor is not None:
+        model.load_state_dict(best_state)
     return model, log
