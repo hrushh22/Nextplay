@@ -13,6 +13,8 @@ kaggle = ["kaggle==2.2.5", "six"]
 dvc = ["dvc==3.*"]
 bpr = ["implicit==0.7.*", "threadpoolctl"]
 tracking = ["mlflow-skinny", "sqlalchemy", "alembic"]
+torch = ["torch==2.*"]
+ann = ["faiss-cpu==1.*"]
 
 [build-system]
 requires = ["hatchling"]
@@ -35,6 +37,15 @@ files = ["src", "tests"]
 testpaths = ["tests"]
 
 [[tool.mypy.overrides]]
-module = ["scipy.*", "implicit.*", "mlflow.*", "torch.*", "transformers.*"]
+module = ["scipy.*", "implicit.*", "mlflow.*", "torch.*", "transformers.*", "faiss.*"]
 ignore_missing_imports = true
 follow_imports = "skip"
+
+# Linux (CI) takes CPU-only torch; the default Linux wheel would pull gigabytes of CUDA libraries.
+[tool.uv.sources]
+torch = [{ index = "pytorch-cpu", marker = "sys_platform == 'linux'" }]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true

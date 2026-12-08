@@ -20,18 +20,28 @@ from nextplay.eval.metrics import METRICS
 from nextplay.eval.report import slice_values
 
 ROOT = Path(__file__).resolve().parents[1]
-RESULTS = ROOT / "results/video_games/val"
+RESULTS = ROOT / "results/video_games"
 README = ROOT / "README.md"
 GATES = ROOT / "evals/gates.json"
 START, END = "<!-- results:start -->", "<!-- results:end -->"
-NAMES = {"popularity": "Popularity", "covisitation": "Co-visitation", "bpr": "BPR matrix factorisation"}
+NAMES = {
+    "popularity": "Popularity",
+    "covisitation": "Co-visitation",
+    "bpr": "BPR matrix factorisation",
+    "twotower": "Two-tower (retrieval only, 3 seeds)",
+}
+FOLDERS = {"twotower": "twotower"}  # every other system is in val/
 COLUMNS = [("all", "ndcg@10"), ("all", "recall@50"), ("all", "recall@100"), ("cold", "recall@50")]
+
+
+def folder(system: str) -> Path:
+    return RESULTS / FOLDERS.get(system, "val")
 
 
 def load() -> dict[str, dict[str, Any]]:
     summaries = {}
     for name in NAMES:
-        path = RESULTS / f"summary_{name}.json"
+        path = folder(name) / f"summary_{name}.json"
         if path.exists():
             summaries[name] = json.loads(path.read_text(encoding="utf-8"))
     return summaries
@@ -52,7 +62,8 @@ def table(summaries: dict[str, dict[str, Any]]) -> str:
     note = (
         f"Validation window, Video_Games: {first['all']['events']:,} events from {first['all']['users']:,} users "
         f"({first['cold']['events']:,} on cold items). Means over users with 95% bootstrap intervals. "
-        "These systems cannot recommend unseen items, so cold-item recall is 0 by construction. "
+        "Popularity, co-visitation and BPR cannot recommend unseen items, so their cold-item recall is 0 by "
+        "construction. "
         "Test and holdout are not scored yet."
     )
     return "\n".join([START, "", note, "", *lines, "", END])
@@ -63,7 +74,10 @@ def problems(summaries: dict[str, dict[str, Any]], readme: str) -> list[str]:
     if table(summaries) not in readme:
         found.append("README results table is out of date: run python scripts/readme_results.py")
     for system, s in summaries.items():
-        ranks = pl.read_parquet(RESULTS / f"ranks_{system}.parquet")
+        files = sorted(folder(system).glob(f"ranks_{system}_s*.parquet")) or [
+            folder(system) / f"ranks_{system}.parquet"
+        ]
+        ranks = [pl.read_parquet(f) for f in files]
         for part, (_, means, events) in slice_values(ranks, **SLICES).items():
             stored = s["slices"].get(part)
             if stored is None:

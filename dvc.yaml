@@ -42,3 +42,14 @@ stages:
     outs:
       - results/video_games/embed/embed.json:
           cache: false
+  twotower_video_games:
+    cmd: python scripts/kaggle_job.py twotower --category Video_Games --wait
+    deps:
+      - src/nextplay/retrieval.py
+      - src/nextplay/ann.py
+      - src/nextplay/models/twotower.py
+      - results/video_games/embed/embed.json
+      - results/video_games/val
+    outs:
+      - results/video_games/twotower:
+          cache: false

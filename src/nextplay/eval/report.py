@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
@@ -18,10 +19,18 @@ def ranks_table(es: EvalSet, scores: Scores) -> pl.DataFrame:
     return pl.DataFrame({"user": es.users, "prior": es.prior, "cold": es.cold, "rank": scores.rank})
 
 
-def slice_values(ranks: pl.DataFrame, light_max: int, heavy_min: int) -> dict[str, tuple[Ints, Floats, int]]:
-    """slice -> (user ids, per-user metric means, number of events)."""
+Ranks = pl.DataFrame | Sequence[pl.DataFrame]
+"""One table of ranks, or one per training seed over the same events."""
+
+
+def slice_values(ranks_or_seeds: Ranks, light_max: int, heavy_min: int) -> dict[str, tuple[Ints, Floats, int]]:
+    """slice -> (user ids, per-user metric means, number of events). Seeds are averaged per event first."""
+    seeds = [ranks_or_seeds] if isinstance(ranks_or_seeds, pl.DataFrame) else list(ranks_or_seeds)
+    ranks = seeds[0]
+    for other in seeds[1:]:
+        assert other.drop("rank").equals(ranks.drop("rank")), "seeds were scored on different events"
     users = ranks["user"].to_numpy()
-    values = per_event(ranks["rank"].to_numpy())
+    values = np.mean([per_event(seed["rank"].to_numpy()) for seed in seeds], axis=0)
     masks = slice_masks(ranks["prior"].to_numpy(), ranks["cold"].to_numpy(), light_max, heavy_min)
     out = {}
     for name, mask in masks.items():
@@ -30,7 +39,7 @@ def slice_values(ranks: pl.DataFrame, light_max: int, heavy_min: int) -> dict[st
     return out
 
 
-def summarize(ranks: pl.DataFrame, light_max: int, heavy_min: int, resamples: int) -> dict[str, Any]:
+def summarize(ranks: Ranks, light_max: int, heavy_min: int, resamples: int) -> dict[str, Any]:
     out: dict[str, Any] = {}
     for name, (ids, means, events) in slice_values(ranks, light_max, heavy_min).items():
         if not len(ids):
@@ -44,7 +53,7 @@ def summarize(ranks: pl.DataFrame, light_max: int, heavy_min: int, resamples: in
     return out
 
 
-def compare(a: pl.DataFrame, b: pl.DataFrame, light_max: int, heavy_min: int, resamples: int) -> dict[str, Any]:
+def compare(a: Ranks, b: Ranks, light_max: int, heavy_min: int, resamples: int) -> dict[str, Any]:
     """Paired per-user differences A - B for two systems scored on the same events."""
     out: dict[str, Any] = {}
     left, right = slice_values(a, light_max, heavy_min), slice_values(b, light_max, heavy_min)

@@ -1,7 +1,7 @@
 .PHONY: setup lint types test gate check data
 
 setup:
-	uv sync --locked --group bpr
+	uv sync --locked --group bpr --group torch --group ann
 
 lint:
 	uv run ruff check .

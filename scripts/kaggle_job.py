@@ -32,6 +32,13 @@ STEPS: dict[str, dict[str, Any]] = {
     "baselines": {"module": "nextplay.baselines", "packages": ["implicit"], "needs": ["data"], "folder": "val"},
     # uses the torch and transformers already on Kaggle's own Python; their versions are recorded in embed.json
     "embed": {"module": "nextplay.embed", "packages": [], "needs": ["data"], "folder": "embed", "system": True},
+    "twotower": {
+        "module": "nextplay.retrieval",
+        "packages": ["faiss-cpu"],
+        "needs": ["data", "embed", "baselines"],
+        "folder": "twotower",
+        "system": True,
+    },
 }
 SCRATCH = Path("/Volumes/DevTools/scratch/nextplay")
 
@@ -81,7 +88,7 @@ def write_job(
         ["git", "archive", "--format=tar.gz", commit, "src"], cwd=ROOT, check=True, capture_output=True
     )
     # on Kaggle's own Python only the small libraries are installed, so its numpy and torch stay consistent
-    names = ["polars", "orjson"] if system else PACKAGES + packages
+    names = ["polars", "orjson", *packages] if system else PACKAGES + packages
     payload = json.dumps([commit, pinned(names), args, base64.b64encode(bundle.stdout).decode(), system])
     folder.mkdir(parents=True, exist_ok=True)
     (folder / "job.py").write_text(TEMPLATE.format(payload=payload), encoding="utf-8")
