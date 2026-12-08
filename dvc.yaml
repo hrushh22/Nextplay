@@ -24,3 +24,13 @@ stages:
     outs:
       - docs/data_card_video_games.md:
           cache: false
+  baselines_video_games:
+    cmd: python scripts/kaggle_job.py baselines --category Video_Games --wait
+    deps:
+      - src/nextplay/baselines.py
+      - src/nextplay/eval
+      - src/nextplay/models
+      - results/video_games/manifest.json
+    outs:
+      - results/video_games/val:
+          cache: false

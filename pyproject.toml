@@ -5,12 +5,13 @@ description = "Two-stage recommender vs semantic-ID generative retrieval on Amaz
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.12,<3.13"
-dependencies = ["polars==1.*", "orjson==3.*"]
+dependencies = ["polars==1.*", "orjson==3.*", "numpy==2.*", "scipy==1.*"]
 
 [dependency-groups]
 dev = ["ruff==0.16.*", "mypy==2.*", "pytest==9.*"]
 kaggle = ["kaggle==2.2.5", "six"]
 dvc = ["dvc==3.*"]
+bpr = ["implicit==0.7.*", "threadpoolctl"]
 
 [build-system]
 requires = ["hatchling"]
@@ -31,3 +32,8 @@ files = ["src", "tests"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+[[tool.mypy.overrides]]
+module = ["scipy.*", "implicit.*"]
+ignore_missing_imports = true
+follow_imports = "skip"

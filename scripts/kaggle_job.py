@@ -1,10 +1,12 @@
 """Run a nextplay step as a private Kaggle job and fetch its small result files.
 
     python scripts/kaggle_job.py data --category Video_Games --wait
+    python scripts/kaggle_job.py baselines --category Video_Games --wait
 
 The repository is private and no credentials go to Kaggle, so the job carries the code itself: `src/` at the
 current commit, packed into the job script. Dependency versions come from uv.lock. Large outputs (parquet tables)
-stay on Kaggle, where later jobs read them; only JSON results are downloaded, into results/<category>/.
+stay on Kaggle, where later jobs read them. Downloaded: JSON results and per-event ranks (no item ids, no review
+data), into results/<category>/. Jobs run Python 3.12, like local development and CI.
 
 Needs the Kaggle CLI (`uv sync --group kaggle`) and KAGGLE_API_TOKEN. `--dry-run` writes the job without pushing.
 """
@@ -20,11 +22,15 @@ import sys
 import time
 import tomllib
 from pathlib import Path
+from typing import Any
 
 USER = "hmehta1199"
 ROOT = Path(__file__).resolve().parents[1]
-PACKAGES = ["polars", "orjson"]
-RESULT_FILES = ["split.json", "data_checks.json", "data_card.json", "manifest.json"]
+PACKAGES = ["polars", "orjson", "numpy", "scipy"]
+STEPS: dict[str, dict[str, Any]] = {
+    "data": {"module": "nextplay.data.build", "packages": [], "needs": [], "folder": ""},
+    "baselines": {"module": "nextplay.baselines", "packages": ["implicit"], "needs": ["data"], "folder": "val"},
+}
 SCRATCH = Path("/Volumes/DevTools/scratch/nextplay")
 
 TEMPLATE = """import base64, io, json, os, subprocess, sys, tarfile
@@ -32,9 +38,15 @@ TEMPLATE = """import base64, io, json, os, subprocess, sys, tarfile
 COMMIT, PACKAGES, ARGS, BUNDLE = json.loads({payload!r})
 print("nextplay code at", COMMIT, flush=True)
 tarfile.open(fileobj=io.BytesIO(base64.b64decode(BUNDLE)), mode="r:gz").extractall("/tmp/nextplay", filter="data")
-subprocess.run([sys.executable, "-m", "pip", "install", "-q", *PACKAGES], check=True)
-env = dict(os.environ, PYTHONPATH="/tmp/nextplay/src", POLARS_MAX_THREADS="4", NEXTPLAY_COMMIT=COMMIT)
-subprocess.run([sys.executable, "-m", *ARGS], check=True, env=env)
+def sh(*cmd, **kw):
+    subprocess.run(cmd, check=True, **kw)
+
+
+sh(sys.executable, "-m", "pip", "install", "-q", "uv")
+sh(sys.executable, "-m", "uv", "venv", "-q", "--python", "3.12", "/tmp/py312")
+sh(sys.executable, "-m", "uv", "pip", "install", "-q", "--python", "/tmp/py312/bin/python", *PACKAGES)
+env = dict(os.environ, PYTHONPATH="/tmp/nextplay/src", NEXTPLAY_COMMIT=COMMIT, OPENBLAS_NUM_THREADS="1")
+sh("/tmp/py312/bin/python", "-u", "-m", *ARGS, env=env)
 """
 
 
@@ -52,14 +64,14 @@ def slug(category: str) -> str:
     return category.lower().replace("_", "-")
 
 
-def write_job(folder: Path, name: str, args: list[str]) -> str:
+def write_job(folder: Path, name: str, args: list[str], packages: list[str], sources: list[str]) -> str:
     if git("status", "--porcelain", "src"):
         sys.exit("src/ has uncommitted changes: commit first, so the job's code matches a commit")
     commit = git("rev-parse", "HEAD")
     bundle = subprocess.run(
         ["git", "archive", "--format=tar.gz", commit, "src"], cwd=ROOT, check=True, capture_output=True
     )
-    payload = json.dumps([commit, pinned(PACKAGES), args, base64.b64encode(bundle.stdout).decode()])
+    payload = json.dumps([commit, pinned(PACKAGES + packages), args, base64.b64encode(bundle.stdout).decode()])
     folder.mkdir(parents=True, exist_ok=True)
     (folder / "job.py").write_text(TEMPLATE.format(payload=payload), encoding="utf-8")
     metadata = {
@@ -73,7 +85,7 @@ def write_job(folder: Path, name: str, args: list[str]) -> str:
         "enable_internet": True,
         "dataset_sources": [],
         "competition_sources": [],
-        "kernel_sources": [],
+        "kernel_sources": [f"{USER}/{source}" for source in sources],
     }
     (folder / "kernel-metadata.json").write_text(json.dumps(metadata, indent=1), encoding="utf-8")
     return commit
@@ -85,12 +97,21 @@ def status(name: str) -> str:
 
 
 def download(name: str) -> Path:
-    """Download the job's JSON outputs and log (never the parquet tables) to scratch."""
+    """Download JSON results, rank files and the log (never the data tables) to scratch."""
     tmp = SCRATCH / name
     shutil.rmtree(tmp, ignore_errors=True)
     tmp.mkdir(parents=True)
     subprocess.run(
-        ["kaggle", "kernels", "output", f"{USER}/{name}", "-p", str(tmp), "--file-pattern", r".*\.(json|log)$"],
+        [
+            "kaggle",
+            "kernels",
+            "output",
+            f"{USER}/{name}",
+            "-p",
+            str(tmp),
+            "--file-pattern",
+            r"(.*\.(json|log)|ranks_.*\.parquet)$",
+        ],
         check=True,
         capture_output=True,
     )
@@ -110,26 +131,29 @@ def wait(name: str, commit: str, poll: int = 60) -> tuple[str, Path]:
 
 
 def fetch(tmp: Path, dest: Path) -> None:
-    """Keep the JSON results from a downloaded run."""
+    """Keep the result files from a downloaded run."""
     dest.mkdir(parents=True, exist_ok=True)
-    for file in RESULT_FILES:
-        if (tmp / file).exists():
-            shutil.copy(tmp / file, dest / file)
+    for file in sorted([*tmp.glob("*.json"), *tmp.glob("ranks_*.parquet")]):
+        shutil.copy(file, dest / file.name)
     print(f"results in {dest.relative_to(ROOT)}; log in {tmp}")
 
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("step", choices=["data"])
+    ap.add_argument("step", choices=list(STEPS))
     ap.add_argument("--category", required=True)
     ap.add_argument("--wait", action="store_true", help="wait for the job, then fetch its JSON results")
     ap.add_argument("--dry-run", action="store_true")
     args = ap.parse_args()
 
+    step = STEPS[args.step]
     name = f"nextplay-{args.step}-{slug(args.category)}"
-    module_args = ["nextplay.data.build", "--category", args.category, "--out", "/kaggle/working"]
+    module_args = [step["module"], "--out", "/kaggle/working"]
+    if args.step == "data":
+        module_args += ["--category", args.category]
     folder = ROOT / "runs/jobs" / name
-    commit = write_job(folder, name, module_args)
+    sources = [f"nextplay-{need}-{slug(args.category)}" for need in step["needs"]]
+    commit = write_job(folder, name, module_args, step["packages"], sources)
     print(f"{name}: code at {commit[:7]}")
     if args.dry_run:
         return
@@ -137,7 +161,7 @@ def main() -> None:
     if args.wait:
         line, tmp = wait(name, commit)
         print(line)
-        fetch(tmp, ROOT / "results" / slug(args.category).replace("-", "_"))
+        fetch(tmp, ROOT / "results" / slug(args.category).replace("-", "_") / step["folder"])
 
 
 if __name__ == "__main__":

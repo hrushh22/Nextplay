@@ -1,7 +1,7 @@
 .PHONY: setup lint types test check data
 
 setup:
-	uv sync --locked
+	uv sync --locked --group bpr
 
 lint:
 	uv run ruff check .
