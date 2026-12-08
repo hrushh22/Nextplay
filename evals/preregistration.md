@@ -102,4 +102,9 @@ All of the above, whether the results are positive, null or negative. The README
 from these results.
 
 ## Changes
-None yet.
+- **M2, before any model was scored.** Clarifications needed to implement the protocol:
+  - Every system produces a list of up to 100 items per event, so MRR is MRR@100 for all of them.
+  - Short lists are filled with the most popular items before the training cutoff, the same for every system.
+  - BPR: users first seen after the cutoff are represented by the mean vector of their history items.
+  - Non-neural baselines are tuned by NDCG@10 on a fixed sample of 20,000 validation events (seed 0), then scored on
+    all validation events.
