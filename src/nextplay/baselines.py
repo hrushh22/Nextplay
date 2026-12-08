@@ -69,15 +69,20 @@ def candidates(data: Data, cutoff: int) -> dict[str, list[tuple[dict[str, Any], 
         {"events": "users_2plus", "train_days": None},
         {"events": "users_2plus", "train_days": 730},
     ]
+    # extensions past the best corner of the main BPR grid
+    bpr_extra: list[dict[str, Any]] = [
+        bpr_data[2] | {"factors": 256, "reg": reg, "iterations": iterations}
+        for reg, iterations in [(0.0005, 100), (0.002, 300), (0.0005, 300)]
+    ]
     return {
         "popularity": [
             (c, bind(lambda c: popularity.fit(data, cutoff, c["days"]), c))
-            for c in grid(days=[7, 14, 30, 60, 90, 365, None])
+            for c in grid(days=[1, 3, 7, 14, 30, 60, 90, 365, None])
         ],
         "covisitation": [
             (c, bind(covis_model, c))
             for c in grid(
-                alpha=[0.75, 0.85, 0.95],
+                alpha=[0.75, 0.85, 0.95, 1.0],
                 neighbours=[200],
                 history_length=[1, 3, 5],
                 decay=[0.5, 0.8],
@@ -86,7 +91,8 @@ def candidates(data: Data, cutoff: int) -> dict[str, list[tuple[dict[str, Any], 
         ],
         "bpr": [
             (c, bind(bpr_model, c))
-            for c in (d | g for d in bpr_data for g in grid(factors=[128, 256], reg=[0.002, 0.01], iterations=[100]))
+            for c in [d | g for d in bpr_data for g in grid(factors=[128, 256], reg=[0.002, 0.01], iterations=[100])]
+            + bpr_extra
         ],
     }
 
