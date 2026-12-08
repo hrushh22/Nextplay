@@ -118,6 +118,12 @@ def build_card(
     }
 
 
+def _cell(value: Any) -> str:
+    if isinstance(value, dict):
+        return " / ".join(f"{k} {v:,}" for k, v in value.items())
+    return f"{value:,}" if isinstance(value, int) else str(value)
+
+
 def _table(header: list[str], rows: list[list[Any]]) -> str:
     lines = ["| " + " | ".join(header) + " |", "|" + "---|" * len(header)]
     lines += ["| " + " | ".join(str(c) for c in row) + " |" for row in rows]
@@ -145,17 +151,17 @@ def render(card: dict[str, Any]) -> str:
     rows = []
     for name, e in w.items():
         if name == "train":
-            rows.append([name, f"…–{e['end_exclusive']}", e["events"], e["users"], "", "", "", ""])
+            rows.append([name, f"…–{e['end_exclusive']}", f"{e['events']:,}", f"{e['users']:,}", "", "", "", ""])
         else:
             p = e["prior_events"]
             rows.append(
                 [
                     name,
                     f"{e['start']}–{e['end_exclusive']}",
-                    e["events"],
-                    e["users"],
-                    e["evaluable_events"],
-                    e["cold_evaluable_events"],
+                    f"{e['events']:,}",
+                    f"{e['users']:,}",
+                    f"{e['evaluable_events']:,}",
+                    f"{e['cold_evaluable_events']:,}",
                     f"{e['cold_share']:.1%}",
                     f"{p['p50']} / {p['p90']} / {p['p99']}",
                 ]
@@ -199,7 +205,7 @@ def render(card: dict[str, Any]) -> str:
         "## Catalogue",
         _table(
             ["", "items"],
-            [[k.replace("_", " "), v if isinstance(v, dict) else f"{v:,}"] for k, v in card["catalog"].items()],
+            [[k.replace("_", " "), _cell(v)] for k, v in card["catalog"].items()],
         ),
         "",
         "Items join the catalogue at their listing or release date, or at their first event when they have neither. "

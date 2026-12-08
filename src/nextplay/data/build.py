@@ -11,6 +11,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import sys
 import time
 from pathlib import Path
@@ -73,7 +74,9 @@ def run(category: str, reviews: str | Path, meta: str | Path, out: Path, rule: R
     _write_json(out / "split.json", split.to_json())
     _write_json(out / "data_checks.json", checks)
     _write_json(out / "data_card.json", card)
-    _write_json(out / "manifest.json", {"source": src} | manifest)
+    _write_json(
+        out / "manifest.json", {"source": src, "code_commit": os.environ.get("NEXTPLAY_COMMIT", "local")} | manifest
+    )
 
     failed = [name for name, result in checks.items() if not result["passed"]]
     print(f"split: {split.to_json()}", flush=True)

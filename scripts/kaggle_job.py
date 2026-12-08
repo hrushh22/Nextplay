@@ -33,7 +33,7 @@ COMMIT, PACKAGES, ARGS, BUNDLE = json.loads({payload!r})
 print("nextplay code at", COMMIT, flush=True)
 tarfile.open(fileobj=io.BytesIO(base64.b64decode(BUNDLE)), mode="r:gz").extractall("/tmp/nextplay", filter="data")
 subprocess.run([sys.executable, "-m", "pip", "install", "-q", *PACKAGES], check=True)
-env = dict(os.environ, PYTHONPATH="/tmp/nextplay/src", POLARS_MAX_THREADS="4")
+env = dict(os.environ, PYTHONPATH="/tmp/nextplay/src", POLARS_MAX_THREADS="4", NEXTPLAY_COMMIT=COMMIT)
 subprocess.run([sys.executable, "-m", *ARGS], check=True, env=env)
 """
 
@@ -79,17 +79,13 @@ def write_job(folder: Path, name: str, args: list[str]) -> str:
     return commit
 
 
-def wait(name: str, poll: int = 60) -> str:
-    while True:
-        status = subprocess.run(["kaggle", "kernels", "status", f"{USER}/{name}"], capture_output=True, text=True)
-        line = (status.stdout + status.stderr).strip().splitlines()[-1]
-        if any(s in line.upper() for s in ("COMPLETE", "ERROR", "CANCEL")):
-            return line
-        time.sleep(poll)
+def status(name: str) -> str:
+    result = subprocess.run(["kaggle", "kernels", "status", f"{USER}/{name}"], capture_output=True, text=True)
+    return (result.stdout + result.stderr).strip().splitlines()[-1]
 
 
-def fetch(name: str, dest: Path) -> None:
-    """Download the job's outputs to scratch, keep the JSON results and the log, delete the rest."""
+def download(name: str) -> Path:
+    """Download the job's JSON outputs and log (never the parquet tables) to scratch."""
     tmp = SCRATCH / name
     shutil.rmtree(tmp, ignore_errors=True)
     tmp.mkdir(parents=True)
@@ -98,11 +94,28 @@ def fetch(name: str, dest: Path) -> None:
         check=True,
         capture_output=True,
     )
+    return tmp
+
+
+def wait(name: str, commit: str, poll: int = 60) -> tuple[str, Path]:
+    """Wait for the run of `commit` to end. Right after a push the status can still describe the previous run, so
+    a finished status only counts once the downloaded log names this commit."""
+    while True:
+        line = status(name)
+        if any(s in line.upper() for s in ("COMPLETE", "ERROR", "CANCEL")):
+            tmp = download(name)
+            if any(f"code at {commit}" in log.read_text(errors="replace") for log in tmp.glob("*.log")):
+                return line, tmp
+        time.sleep(poll)
+
+
+def fetch(tmp: Path, dest: Path) -> None:
+    """Keep the JSON results from a downloaded run."""
     dest.mkdir(parents=True, exist_ok=True)
     for file in RESULT_FILES:
         if (tmp / file).exists():
             shutil.copy(tmp / file, dest / file)
-    print(f"results in {dest.relative_to(ROOT)}; log and outputs in {tmp}")
+    print(f"results in {dest.relative_to(ROOT)}; log in {tmp}")
 
 
 def main() -> None:
@@ -122,8 +135,9 @@ def main() -> None:
         return
     subprocess.run(["kaggle", "kernels", "push", "-p", str(folder)], check=True)
     if args.wait:
-        print(wait(name))
-        fetch(name, ROOT / "results" / slug(args.category).replace("-", "_"))
+        line, tmp = wait(name, commit)
+        print(line)
+        fetch(tmp, ROOT / "results" / slug(args.category).replace("-", "_"))
 
 
 if __name__ == "__main__":

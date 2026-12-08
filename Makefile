@@ -1,4 +1,4 @@
-.PHONY: setup lint types test check
+.PHONY: setup lint types test check data
 
 setup:
 	uv sync --locked
@@ -14,3 +14,6 @@ test:
 	uv run pytest -q
 
 check: lint types test
+
+data:
+	uv run --group kaggle --group dvc dvc repro
