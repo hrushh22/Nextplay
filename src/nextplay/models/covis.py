@@ -10,9 +10,13 @@ from scipy import sparse
 from nextplay.eval.protocol import Data, EvalSet, Ints, K, Recommender
 
 
-def similarity(data: Data, cutoff: int, alpha: float, neighbours: int, per_user: int = 50) -> sparse.csr_matrix:
-    """c_ij / (n_i^alpha * n_j^(1 - alpha)) over users' last `per_user` items before the cutoff, top neighbours only."""
+def similarity(
+    data: Data, cutoff: int, alpha: float, neighbours: int, since: int | None = None, per_user: int = 50
+) -> sparse.csr_matrix:
+    """c_ij / (n_i^alpha * n_j^(1 - alpha)) over users' last `per_user` items in [since, cutoff), top neighbours."""
     before = data.ts < cutoff
+    if since is not None:
+        before &= data.ts >= since
     user, item = data.user[before], data.item[before]  # already sorted by (user, ts)
     counts = np.bincount(user, minlength=data.n_users)
     ends = np.cumsum(counts)

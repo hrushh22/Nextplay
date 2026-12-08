@@ -38,35 +38,55 @@ def grid(**choices: list[Any]) -> list[dict[str, Any]]:
 
 
 def candidates(data: Data, cutoff: int) -> dict[str, list[tuple[dict[str, Any], Callable[[], Recommender]]]]:
-    sims: dict[tuple[float, int], Any] = {}
+    sims: dict[tuple[float, int, int | None], Any] = {}
+
+    def since(days: int | None) -> int | None:
+        return None if days is None else cutoff - days * popularity.DAY_MS
 
     def covis_model(c: dict[str, Any]) -> Recommender:
-        key = (c["alpha"], c["neighbours"])
+        key = (c["alpha"], c["neighbours"], since(c["train_days"]))
         if key not in sims:
             sims[key] = covis.similarity(data, cutoff, *key)
         return covis.fit(sims[key], c["history_length"], c["decay"])
 
-    activity = np.bincount(data.user[data.ts < cutoff], minlength=data.n_users)
-    subsets = {"core": data.in_core, "users_2plus": activity[data.user] >= 2}
-
     def bpr_model(c: dict[str, Any]) -> Recommender:
-        vectors = bpr.train(data, cutoff, subsets[c["events"]], c["factors"], c["reg"], c["iterations"])
+        if c["events"] == "core":
+            rows = data.in_core
+        else:  # users with at least two events in the period used
+            period = data.ts < cutoff
+            start = since(c["train_days"])
+            if start is not None:
+                period &= data.ts >= start
+            rows = period & (np.bincount(data.user[period], minlength=data.n_users)[data.user] >= 2)
+        vectors = bpr.train(data, cutoff, rows, c["factors"], c["reg"], c["iterations"])
         return bpr.fit(*vectors, data)
 
     def bind(factory: Callable[[dict[str, Any]], Recommender], c: dict[str, Any]) -> Callable[[], Recommender]:
         return lambda: factory(c)
 
+    bpr_data: list[dict[str, Any]] = [
+        {"events": "core", "train_days": None},
+        {"events": "users_2plus", "train_days": None},
+        {"events": "users_2plus", "train_days": 730},
+    ]
     return {
         "popularity": [
-            (c, bind(lambda c: popularity.fit(data, cutoff, c["days"]), c)) for c in grid(days=[None, 365, 90, 30])
+            (c, bind(lambda c: popularity.fit(data, cutoff, c["days"]), c))
+            for c in grid(days=[7, 14, 30, 60, 90, 365, None])
         ],
         "covisitation": [
             (c, bind(covis_model, c))
-            for c in grid(alpha=[0.5, 0.75], neighbours=[200], history_length=[5, 20], decay=[1.0, 0.8])
+            for c in grid(
+                alpha=[0.75, 0.85, 0.95],
+                neighbours=[200],
+                history_length=[1, 3, 5],
+                decay=[0.5, 0.8],
+                train_days=[None, 730, 180],
+            )
         ],
         "bpr": [
             (c, bind(bpr_model, c))
-            for c in grid(events=["core", "users_2plus"], factors=[64, 128], reg=[0.01, 0.05], iterations=[100])
+            for c in (d | g for d in bpr_data for g in grid(factors=[128, 256], reg=[0.002, 0.01], iterations=[100]))
         ],
     }
 
