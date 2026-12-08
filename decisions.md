@@ -22,3 +22,23 @@ Each entry: options considered, choice, why, and what would change it.
 - **Choice:** whole catalogue.
 - **Why:** sampled metrics can reorder models (Krichene and Rendle, KDD 2020).
 - **Would change it:** a catalogue too large to score exactly; then the approximation is stated next to the number.
+
+## 4. Split outcome and the incomplete final months
+- **What happened:** the fixed rule (committed in `1c7d0b1` and `7a804fc`, before the data was read) chose 6-month
+  windows: validation from 2022-03, test from 2022-09, holdout 2023-03 to 2023-09. 3 and 4 months gave too few
+  cold-item events in the holdout.
+- **Problem found after the run:** monthly volume falls from about 38K (2023-03) to 5K (2023-08), likely an incomplete
+  crawl. The rule only drops a partial *final* month.
+- **Options:** change the rule and rerun; keep the split and disclose the problem.
+- **Choice:** keep the split. Changing a pre-committed rule after seeing the data is the mistake the rule exists to
+  prevent. The data card flags low-volume months, and sensitivity check S2 scores the holdout on 2023-03 and 2023-04
+  only.
+- **Would change it:** a result that differs between the full holdout and S2. That would be reported, not hidden.
+
+## 5. Product-details keys
+- **Choice:** only the two date keys are read from product details. "Best Sellers Rank", "Customer Reviews",
+  "Pricing" and "Is Discontinued By Manufacturer" describe the item in 2023 and are marked crawl-time in the data
+  card.
+- **Why:** any of them as a feature would let a model know in 2021 how an item sold by 2023.
+- **Would change it:** nothing for those four. Other keys (manufacturer, platform, rating) may become item features
+  after review in M3.

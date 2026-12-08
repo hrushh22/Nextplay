@@ -8,6 +8,8 @@ semantic-ID generative retrieval (TIGER) on Amazon Reviews 2023.
 
 - [Plan and milestones](PLAN.md)
 - [Design decisions](decisions.md)
+- [Data card: Video_Games](docs/data_card_video_games.md)
+- [Pre-registration](evals/preregistration.md)
 - [Third-party data and licences](THIRD_PARTY.md)
 
 ## Development
@@ -15,4 +17,5 @@ semantic-ID generative retrieval (TIGER) on Amazon Reviews 2023.
 ```bash
 make setup   # install pinned dependencies with uv
 make check   # lint, type-check, tests
+make data    # rebuild data on a free Kaggle CPU (needs KAGGLE_API_TOKEN)
 ```
