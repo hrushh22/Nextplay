@@ -9,7 +9,7 @@ semantic-ID generative retrieval (TIGER) on Amazon Reviews 2023.
 
 <!-- results:start -->
 
-Validation window, Video_Games: 72,833 events from 52,905 users (11,234 on cold items). Means over users with 95% bootstrap intervals. These systems cannot recommend unseen items, so cold-item recall is 0 by construction. Test and holdout are not scored yet.
+Validation window, Video_Games: 72,833 events from 52,905 users (11,234 on cold items). Means over users with 95% bootstrap intervals. Popularity, co-visitation and BPR cannot recommend unseen items, so their cold-item recall is 0 by construction. Test and holdout are not scored yet.
 
 | System | NDCG@10 | Recall@50 | Recall@100 | Cold-item Recall@50 | Coverage@10 |
 |---|---|---|---|---|---|

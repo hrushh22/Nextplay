@@ -48,6 +48,13 @@ STEPS: dict[str, dict[str, Any]] = {
         "gpu": True,
         "max_hours": 3,  # the weekly GPU quota is shared, so a stuck job must not drain it
     },
+    "ranker": {
+        "module": "nextplay.ranking",
+        "packages": [],
+        "needs": ["data", "embed", "baselines", "twotower"],
+        "folder": "ranker",
+        "system": True,
+    },
 }
 SCRATCH = Path("/Volumes/DevTools/scratch/nextplay")
 
@@ -199,6 +206,8 @@ def main() -> None:
     if args.wait:
         line, tmp = wait(name, commit)
         print(line)
+        if "COMPLETE" not in line.upper():
+            sys.exit(f"{name} did not complete; log in {tmp}")
         fetch(tmp, ROOT / "results" / slug(args.category).replace("-", "_") / step["folder"])
 
 
