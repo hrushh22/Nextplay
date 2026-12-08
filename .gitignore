@@ -1,0 +1,19 @@
+secrets/
+.env
+._*
+.DS_Store
+__pycache__/
+*.py[cod]
+.venv/
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+# datasets and artifacts are rebuilt by the pipeline, never committed
+data/
+runs/
+mlruns/
+mlflow.db
+*.pt
+*.onnx
+*.faiss
+*.safetensors
