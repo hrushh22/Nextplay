@@ -42,3 +42,13 @@ Each entry: options considered, choice, why, and what would change it.
 - **Why:** any of them as a feature would let a model know in 2021 how an item sold by 2023.
 - **Would change it:** nothing for those four. Other keys (manufacturer, platform, rating) may become item features
   after review in M3.
+
+## 6. How hard the baselines were tuned
+- **What happened:** the first search left every winner at the edge of its grid. Widening it twice, with recency
+  options, raised validation NDCG@10 from 0.0180 to 0.0192 (popularity), 0.0137 to 0.0189 (co-visitation) and
+  0.0079 to 0.0118 (BPR), each scored on all validation events.
+- **Left at an edge:** co-visitation's popularity penalty is at 1.0, the end of that scale. BPR's regularisation is at
+  the lowest value tried (0.0005).
+- **Choice:** stop here. BPR is far behind both other baselines.
+- **Why it matters:** a later model that only beats an untuned baseline has shown nothing.
+- **Would change it:** a final system whose margin over these baselines is small.

@@ -1,4 +1,4 @@
-.PHONY: setup lint types test check data
+.PHONY: setup lint types test gate check data
 
 setup:
 	uv sync --locked --group bpr
@@ -13,7 +13,10 @@ types:
 test:
 	uv run pytest -q
 
-check: lint types test
+gate:
+	uv run python scripts/readme_results.py --check
+
+check: lint types test gate
 
 data:
 	uv run --group kaggle --group dvc dvc repro

@@ -3,8 +3,21 @@
 What should you play next? A two-stage recommender (two-tower retrieval, FAISS, DCN-v2 ranking) compared with
 semantic-ID generative retrieval (TIGER) on Amazon Reviews 2023.
 
-**Status: in development. There are no results yet.** Every number added here will be generated from files in
-`results/`.
+**Status: in development.** Every number here is generated from files in `results/` and checked in CI.
+
+## Results so far: baselines
+
+<!-- results:start -->
+
+Validation window, Video_Games: 72,833 events from 52,905 users (11,234 on cold items). Means over users with 95% bootstrap intervals. These systems cannot recommend unseen items, so cold-item recall is 0 by construction. Test and holdout are not scored yet.
+
+| System | NDCG@10 | Recall@50 | Recall@100 | Cold-item Recall@50 | Coverage@10 |
+|---|---|---|---|---|---|
+| BPR matrix factorisation | 0.0118 [0.0111, 0.0125] | 0.0480 [0.0463, 0.0497] | 0.0669 [0.0650, 0.0690] | 0.0000 [0.0000, 0.0000] | 10.65% |
+| Co-visitation | 0.0189 [0.0180, 0.0198] | 0.0676 [0.0657, 0.0697] | 0.0966 [0.0943, 0.0990] | 0.0000 [0.0000, 0.0000] | 18.11% |
+| Popularity | 0.0192 [0.0183, 0.0201] | 0.0891 [0.0867, 0.0914] | 0.1282 [0.1255, 0.1309] | 0.0000 [0.0000, 0.0000] | 0.01% |
+
+<!-- results:end -->
 
 - [Plan and milestones](PLAN.md)
 - [Design decisions](decisions.md)

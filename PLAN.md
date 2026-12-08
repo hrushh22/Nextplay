@@ -18,7 +18,7 @@ Popularity, co-visitation, BPR, SASRec, two-tower, DCN-v2 ranker, RQ-VAE semanti
 ## Milestones
 - [x] M0 Repository, tooling, CI
 - [x] M1 Data pipeline, time split, leakage checks, data card, pre-registration
-- [ ] M2 Metrics, results tables, eval gate, baselines
+- [x] M2 Metrics, results tables, eval gate, baselines
 - [ ] M3 Two-tower retrieval, ANN index trade-offs, ablations
 - [ ] M4 SASRec, DCN-v2 ranker, calibration, multi-source candidates
 - [ ] M5 Semantic IDs and generative retrieval, cold-start comparison
