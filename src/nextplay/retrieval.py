@@ -5,6 +5,10 @@
 Selection follows the pre-registration: temperature and training period by Recall@100; the ID-dropout rate by
 cold-item Recall@50 among rates whose overall Recall@50 is within 5% of the best. The chosen setting and each
 ablation are trained with 3 seeds.
+
+With --window test (or holdout) nothing is tuned: the chosen setting and the ablations derived from it are refit on
+the events before the window, for a fixed number of epochs with no monitor on the scored window (see
+nextplay.frozen.epochs_for). The test window also writes the all-catalogue sensitivity ranks (S1).
 """
 
 from __future__ import annotations
@@ -26,9 +30,10 @@ from numpy.typing import NDArray
 
 from nextplay.baselines import SLICES
 from nextplay.eval.metrics import METRICS
-from nextplay.eval.protocol import Data, EvalSet, Ints, eval_set, evaluate, load_data, popularity_order
+from nextplay.eval.protocol import Data, EvalSet, Ints, all_catalogue, eval_set, evaluate, load_data, popularity_order
 from nextplay.eval.report import compare, ranks_table, slice_values, summarize, write_ranks
 from nextplay.eval.stats import RESAMPLES
+from nextplay.frozen import WINDOWS, Frozen, commit_from_env, epoch_record, is_allcat
 from nextplay.models import twotower
 
 SEEDS = (0, 1, 2)
@@ -49,20 +54,41 @@ def pick_dropout(results: dict[float, tuple[float, float]]) -> float:
 
 
 class Experiment:
-    def __init__(self, data: Data, text: NDArray[np.float32], monitor_events: int) -> None:
+    """Trains and scores two-tower configs on one window. With `epochs` (seed -> count) it refits instead: exactly that
+    many epochs, no monitor, and, with `allcat`, the all-catalogue ranks (S1) kept in `self.allcat`."""
+
+    def __init__(
+        self,
+        data: Data,
+        text: NDArray[np.float32],
+        monitor_events: int,
+        window: int = 1,
+        epochs: dict[int, int] | None = None,
+        allcat: bool = False,
+    ) -> None:
         self.data, self.text = data, text
-        self.full: EvalSet = eval_set(data, 1)
+        self.full: EvalSet = eval_set(data, window)
         self.monitor = self.full.subset(monitor_events)
         self.backfill: Ints = popularity_order(data, self.full.cutoff)
+        self.epochs, self.want_allcat = epochs, allcat
         self.cache: dict[twotower.Config, tuple[pl.DataFrame, float, list[dict[str, float]], Any]] = {}
+        self.allcat: dict[twotower.Config, pl.DataFrame] = {}
 
     def run(self, cfg: twotower.Config) -> tuple[pl.DataFrame, float, list[dict[str, float]], Any]:
-        """(ranks on all validation events, coverage, training log, model)."""
+        """(ranks on all events of the window, coverage, training log, model)."""
         key = replace(cfg, name="twotower")
         if key not in self.cache:
-            model, log = twotower.train(cfg, self.data, self.text, self.full.cutoff, self.monitor, self.backfill)
+            if self.epochs is None:
+                model, log = twotower.train(cfg, self.data, self.text, self.full.cutoff, self.monitor, self.backfill)
+            else:
+                fixed = replace(cfg, max_epochs=self.epochs[cfg.seed])
+                model, log = twotower.train(fixed, self.data, self.text, self.full.cutoff, None, self.backfill)
             scores = evaluate(twotower.recommender(model, self.data.available_at), self.full, self.backfill)
             self.cache[key] = (ranks_table(self.full, scores), scores.coverage_at_10, log, model)
+            if self.want_allcat:
+                every = all_catalogue(self.full)
+                s1 = evaluate(twotower.recommender(model, every.data.available_at), every, self.backfill)
+                self.allcat[key] = ranks_table(self.full, s1)
         return self.cache[key]
 
 
@@ -154,6 +180,60 @@ def run(
     (out / "ann.json").write_text(json.dumps(report | meta, indent=1) + "\n", encoding="utf-8")
 
 
+def refit(
+    data: Data,
+    text: NDArray[np.float32],
+    out: Path,
+    window: int,
+    frozen: Frozen,
+    baselines: dict[str, pl.DataFrame],
+    resamples: int,
+    meta: dict[str, Any],
+    seeds: tuple[int, ...] = SEEDS,
+) -> None:
+    """Refit the validation-chosen two-tower setting (and its ablations) for the test or holdout window."""
+    out.mkdir(parents=True, exist_ok=True)
+    summary = frozen.read("twotower/summary_twotower.json")
+    chosen = twotower.Config(**summary["config"])
+    rule = epoch_record(summary, seeds, "recall@100")
+    ex = Experiment(data, text, 0, window, {int(s): n for s, n in rule["epochs"].items()}, window == WINDOWS["test"])
+    variants = {
+        "twotower": chosen,
+        "no_text": replace(chosen, text=False),
+        "no_logq": replace(chosen, logq=False),
+    }
+    if chosen.id_dropout > 0:
+        variants["no_id_dropout"] = replace(chosen, id_dropout=0.0)
+    seed_ranks: dict[str, list[pl.DataFrame]] = {}
+    for name, cfg in variants.items():
+        runs = [ex.run(replace(cfg, seed=s, name=name)) for s in seeds]
+        seed_ranks[name] = [r[0] for r in runs]
+        for s, ranks in zip(seeds, seed_ranks[name], strict=True):
+            write_ranks(out / f"ranks_{name}_s{s}.parquet", ranks)
+            key = replace(cfg, seed=s, name="twotower")
+            if key in ex.allcat:
+                write_ranks(out / f"ranks_{name}_s{s}_allcat.parquet", ex.allcat[key])
+        per_seed = [mean_of(r, "all", "ndcg@10") for r in seed_ranks[name]]
+        result = {
+            "system": name,
+            "window": window,
+            "config": cfg.to_json(),
+            "seeds": list(seeds),
+            "seed_std_ndcg@10": float(np.std(per_seed, ddof=1)) if len(per_seed) > 1 else 0.0,
+            "coverage@10": float(np.mean([r[1] for r in runs])),
+            "slices": summarize(seed_ranks[name], resamples=resamples, **SLICES),
+            "tuning": [],
+            "refit": frozen.record() | {"epoch_rule": rule},
+        } | meta
+        (out / f"summary_{name}.json").write_text(json.dumps(result, indent=1) + "\n", encoding="utf-8")
+    diffs = {
+        f"twotower - {name}": compare(seed_ranks["twotower"], other, resamples=resamples, **SLICES)
+        for name, other in [(n, [r]) for n, r in baselines.items()]
+        + [(n, seed_ranks[n]) for n in variants if n != "twotower"]
+    }
+    (out / "differences_twotower.json").write_text(json.dumps(diffs, indent=1) + "\n", encoding="utf-8")
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--data", type=Path, help="folder with events/items parquet (found if omitted)")
@@ -161,6 +241,8 @@ def main() -> None:
     ap.add_argument("--text", type=Path, help="item_text.npy (found if omitted)")
     ap.add_argument("--baselines", type=Path, help="folder with baseline ranks (found if omitted)")
     ap.add_argument("--out", type=Path, required=True)
+    ap.add_argument("--window", choices=list(WINDOWS), default="val", help="test and holdout refit frozen settings")
+    ap.add_argument("--frozen", type=Path, help="results/<category> with the committed validation summaries")
     ap.add_argument("--monitor-events", type=int, default=20_000)
     ap.add_argument("--resamples", type=int, default=RESAMPLES)
     args = ap.parse_args()
@@ -169,9 +251,16 @@ def main() -> None:
     split = json.loads((args.split or folder.parent / "split.json").read_text(encoding="utf-8"))
     text = np.load(args.text or next(inputs.rglob("item_text.npy"))).astype(np.float32)
     ranked = args.baselines or next(inputs.rglob("ranks_popularity.parquet")).parent
-    baselines = {p.stem.removeprefix("ranks_"): pl.read_parquet(p) for p in sorted(ranked.glob("ranks_*.parquet"))}
+    files = [p for p in sorted(ranked.glob("ranks_*.parquet")) if not is_allcat(p)]
+    baselines = {p.stem.removeprefix("ranks_"): pl.read_parquet(p) for p in files}
     torch.set_num_threads(os.cpu_count() or 4)
-    meta = {"code_commit": os.environ.get("NEXTPLAY_COMMIT", "local"), "torch": torch.__version__}
+    meta = {"code_commit": commit_from_env(), "torch": torch.__version__}
+    if args.window != "val":
+        if not args.frozen:
+            ap.error("--frozen is needed for test and holdout")
+        frozen = Frozen(args.frozen, args.window)
+        refit(load_data(folder, split), text, args.out, WINDOWS[args.window], frozen, baselines, args.resamples, meta)
+        return
     run(
         load_data(folder, split),
         text,

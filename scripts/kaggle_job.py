@@ -4,9 +4,13 @@
     python scripts/kaggle_job.py baselines --category Video_Games --wait
 
 The repository is private and no credentials go to Kaggle, so the job carries the code itself: `src/` at the
-current commit, packed into the job script. Dependency versions come from uv.lock. Large outputs (parquet tables)
-stay on Kaggle, where later jobs read them. Downloaded: JSON results and per-event ranks (no item ids, no review
-data), into results/<category>/. Jobs run Python 3.12, like local development and CI.
+current commit, packed into the job script. Test and holdout steps also carry the committed validation settings
+(results/<category>/**/summary_*.json and tuning_*.json) and evals/holdout.lock, so the job reads them from the
+repo copy; the holdout steps refuse to run unless the lock matches (scripts/holdout_lock.py writes it).
+Dependency versions come from uv.lock. Large outputs (parquet tables) stay on Kaggle, where later jobs read
+them. Downloaded: JSON results and per-event ranks (no item ids, no review data; the ranker's test run also
+returns llm_candidates.parquet, integer item ids only), into results/<category>/. Jobs run Python 3.12, like
+local development and CI.
 
 Needs the Kaggle CLI (`uv sync --group kaggle`) and KAGGLE_API_TOKEN. `--dry-run` writes the job without pushing.
 """
@@ -15,10 +19,12 @@ from __future__ import annotations
 
 import argparse
 import base64
+import io
 import json
 import shutil
 import subprocess
 import sys
+import tarfile
 import time
 import tomllib
 from pathlib import Path
@@ -74,7 +80,7 @@ STEPS: dict[str, dict[str, Any]] = {
         "folder": "tiger",
         "system": True,
         "gpu": True,
-        "max_hours": 6,
+        "max_hours": 3.5,
     },
     "ranker": {
         "module": "nextplay.ranking",
@@ -82,6 +88,72 @@ STEPS: dict[str, dict[str, Any]] = {
         "needs": ["data", "embed", "baselines", "twotower"],
         "folder": "ranker",
         "system": True,
+    },
+}
+TEST_NEEDS = ["data", "embed", "baselines-test"]
+STEPS |= {
+    # test and holdout: refits with the settings frozen on validation; results go to results/<category>/<folder>
+    "baselines-test": {
+        "module": "nextplay.baselines",
+        "packages": ["implicit"],
+        "needs": ["data"],
+        "folder": "test/baselines",
+        "window": "test",
+    },
+    "twotower-test": {
+        "module": "nextplay.retrieval",
+        "packages": [],
+        "needs": TEST_NEEDS,
+        "folder": "test/twotower",
+        "system": True,
+        "window": "test",
+    },
+    "ranker-test": {
+        "module": "nextplay.ranking",
+        "packages": [],
+        "needs": TEST_NEEDS,
+        "folder": "test/ranker",
+        "system": True,
+        "window": "test",
+    },
+    "sasrec-test": {
+        "module": "nextplay.sequential",
+        "packages": [],
+        "needs": ["data", "baselines-test"],
+        "folder": "test/sasrec",
+        "system": True,
+        "gpu": True,
+        "max_hours": 1.0,
+        "window": "test",
+    },
+    "tiger-test": {
+        "module": "nextplay.generative",
+        "packages": [],
+        "needs": [*TEST_NEEDS, "twotower-test"],
+        "folder": "test/tiger",
+        "system": True,
+        "gpu": True,
+        "max_hours": 2.5,
+        "window": "test",
+    },
+    # the A/B replay arms, scored once after evals/holdout.lock is written
+    "sasrec-holdout": {
+        "module": "nextplay.sequential",
+        "packages": [],
+        "needs": ["data"],
+        "folder": "holdout/sasrec",
+        "system": True,
+        "gpu": True,
+        "max_hours": 0.8,
+        "window": "holdout",
+    },
+    "ranker-holdout": {
+        "module": "nextplay.ranking",
+        "packages": [],
+        "needs": ["data", "embed"],
+        "folder": "holdout/ranker",
+        "system": True,
+        "window": "holdout",
     },
 }
 SCRATCH = Path("/Volumes/DevTools/scratch/nextplay")
@@ -122,6 +194,31 @@ def slug(category: str) -> str:
     return category.lower().replace("_", "-")
 
 
+def settings_files(category_dir: str) -> list[str]:
+    """Committed summary and tuning files of a category (paths from the repository root), and the holdout lock if it
+    exists. They must be committed and unchanged, so the job reads what the history records."""
+    found = git("ls-files", f"results/{category_dir}", "evals/holdout.lock").splitlines()
+    files = [f for f in found if Path(f).name.startswith(("summary_", "tuning_")) and f.endswith(".json")]
+    files += [f for f in found if f.endswith("holdout.lock") or f == f"results/{category_dir}/split.json"]
+    if git("status", "--porcelain", "--", *files):
+        sys.exit("a settings file has uncommitted changes: commit first")
+    return files
+
+
+def pack(commit: str, files: list[str]) -> bytes:
+    """`src/` at the commit, plus the working-tree copies of `files` (checked clean), as one tar.gz."""
+    archive = subprocess.run(
+        ["git", "archive", "--format=tar", commit, "src"], cwd=ROOT, check=True, capture_output=True
+    ).stdout
+    out = io.BytesIO()
+    with tarfile.open(fileobj=io.BytesIO(archive)) as source, tarfile.open(fileobj=out, mode="w:gz") as target:
+        for member in source:
+            target.addfile(member, source.extractfile(member) if member.isfile() else None)
+        for name in files:
+            target.add(ROOT / name, arcname=name)
+    return out.getvalue()
+
+
 def write_job(
     folder: Path,
     name: str,
@@ -130,16 +227,16 @@ def write_job(
     sources: list[str],
     system: bool = False,
     gpu: bool = False,
+    results: str | None = None,
 ) -> str:
+    """`results` (a category folder name) adds that category's committed settings files and the holdout lock."""
     if git("status", "--porcelain", "src"):
         sys.exit("src/ has uncommitted changes: commit first, so the job's code matches a commit")
     commit = git("rev-parse", "HEAD")
-    bundle = subprocess.run(
-        ["git", "archive", "--format=tar.gz", commit, "src"], cwd=ROOT, check=True, capture_output=True
-    )
+    bundle = pack(commit, settings_files(results) if results else [])
     # on Kaggle's own Python only the small libraries are installed, so its numpy and torch stay consistent
     names = ["polars", "orjson", *packages] if system else PACKAGES + packages
-    payload = json.dumps([commit, pinned(names), args, base64.b64encode(bundle.stdout).decode(), system])
+    payload = json.dumps([commit, pinned(names), args, base64.b64encode(bundle).decode(), system])
     folder.mkdir(parents=True, exist_ok=True)
     (folder / "job.py").write_text(TEMPLATE.format(payload=payload), encoding="utf-8")
     metadata = {
@@ -178,7 +275,7 @@ def download(name: str) -> Path:
             "-p",
             str(tmp),
             "--file-pattern",
-            r"(.*\.(json|log)|ranks_.*\.parquet)$",
+            r"(.*\.(json|log)|ranks_.*\.parquet|llm_candidates\.parquet)$",
         ],
         check=True,
         capture_output=True,
@@ -201,7 +298,7 @@ def wait(name: str, commit: str, poll: int = 60) -> tuple[str, Path]:
 def fetch(tmp: Path, dest: Path) -> None:
     """Keep the result files from a downloaded run."""
     dest.mkdir(parents=True, exist_ok=True)
-    for file in sorted([*tmp.glob("*.json"), *tmp.glob("ranks_*.parquet")]):
+    for file in sorted([*tmp.glob("*.json"), *tmp.glob("ranks_*.parquet"), *tmp.glob("llm_candidates.parquet")]):
         shutil.copy(file, dest / file.name)
     print(f"results in {dest.relative_to(ROOT)}; log in {tmp}")
 
@@ -219,10 +316,20 @@ def main() -> None:
     module_args = [step["module"], "--out", "/kaggle/working"]
     if args.step == "data":
         module_args += ["--category", args.category]
+    category_dir = slug(args.category).replace("-", "_")
+    if "window" in step:  # the packed results land in /tmp/nextplay/results, next to src
+        module_args += ["--window", step["window"], "--frozen", f"/tmp/nextplay/results/{category_dir}"]
     folder = ROOT / "runs/jobs" / name
     sources = [f"nextplay-{need}-{slug(args.category)}" for need in step["needs"]]
     commit = write_job(
-        folder, name, module_args, step["packages"], sources, step.get("system", False), step.get("gpu", False)
+        folder,
+        name,
+        module_args,
+        step["packages"],
+        sources,
+        step.get("system", False),
+        step.get("gpu", False),
+        category_dir if "window" in step else None,
     )
     print(f"{name}: code at {commit[:7]}")
     if args.dry_run:
@@ -236,7 +343,7 @@ def main() -> None:
         print(line)
         if "COMPLETE" not in line.upper():
             sys.exit(f"{name} did not complete; log in {tmp}")
-        fetch(tmp, ROOT / "results" / slug(args.category).replace("-", "_") / step["folder"])
+        fetch(tmp, ROOT / "results" / category_dir / step["folder"])
 
 
 if __name__ == "__main__":

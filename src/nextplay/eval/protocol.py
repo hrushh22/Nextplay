@@ -8,7 +8,7 @@ filled from a popularity order. The rank of the true item in the final list is w
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 import numpy as np
@@ -110,6 +110,11 @@ class EvalSet:
 
 def eval_set(data: Data, window: int) -> EvalSet:
     return EvalSet(data, window, np.flatnonzero((data.window == window) & (data.prior >= 1)))
+
+
+def all_catalogue(es: EvalSet) -> EvalSet:
+    """The same events (same rows, same order) with every catalogue item allowed at every event: sensitivity S1."""
+    return EvalSet(replace(es.data, available_at=np.zeros_like(es.data.available_at)), es.window, es.rows)
 
 
 def popularity_order(data: Data, cutoff: int, since: int | None = None) -> Ints:

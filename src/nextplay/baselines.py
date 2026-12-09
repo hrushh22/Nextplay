@@ -3,7 +3,9 @@
     python -m nextplay.baselines --data <folder with events/items parquet> --split split.json --out results
 
 Settings are chosen by NDCG@10 on a fixed sample of the window's events, then the chosen setting is scored on every
-event. Only validation is used for choosing.
+event. Only validation is used for choosing. With --window test or holdout nothing is tuned: each system is refit on
+the events before the window with the setting in its committed validation summary (--frozen), and the test window
+also scores the all-catalogue sensitivity check (S1) into ranks_<system>_allcat.parquet.
 """
 
 from __future__ import annotations
@@ -11,7 +13,6 @@ from __future__ import annotations
 import argparse
 import itertools
 import json
-import os
 import time
 from collections.abc import Callable
 from pathlib import Path
@@ -20,9 +21,19 @@ from typing import Any
 import numpy as np
 
 from nextplay.eval.metrics import per_event, per_user
-from nextplay.eval.protocol import Data, EvalSet, Recommender, eval_set, evaluate, load_data, popularity_order
+from nextplay.eval.protocol import (
+    Data,
+    EvalSet,
+    Recommender,
+    all_catalogue,
+    eval_set,
+    evaluate,
+    load_data,
+    popularity_order,
+)
 from nextplay.eval.report import compare, ranks_table, summarize, write_ranks
 from nextplay.eval.stats import RESAMPLES
+from nextplay.frozen import WINDOWS, Frozen, commit_from_env
 from nextplay.models import bpr, covis, popularity
 
 SLICES = {"light_max": 2, "heavy_min": 8}  # from the data card, fixed in the pre-registration
@@ -98,7 +109,14 @@ def candidates(data: Data, cutoff: int) -> dict[str, list[tuple[dict[str, Any], 
 
 
 def run(
-    data: Data, out: Path, window: int, systems: list[str], tune_events: int, resamples: int, meta: dict[str, Any]
+    data: Data,
+    out: Path,
+    window: int,
+    systems: list[str],
+    tune_events: int,
+    resamples: int,
+    meta: dict[str, Any],
+    frozen: Frozen | None = None,
 ) -> None:
     out.mkdir(parents=True, exist_ok=True)
     full = eval_set(data, window)
@@ -111,26 +129,38 @@ def run(
         started = time.time()
         tuning: list[dict[str, Any]] = []
         values: list[float] = []
-        for config, make in options:
-            value = score_ndcg(make(), sample, backfill)
-            tuning.append({"config": config, "ndcg@10": value})
-            values.append(value)
-            print(f"{system} {config}: ndcg@10={value:.5f} ({time.time() - started:.0f}s)", flush=True)
-        best = int(np.argmax(values))
-        scores = evaluate(options[best][1](), full, backfill)
+        if frozen is None:
+            for config, make in options:
+                value = score_ndcg(make(), sample, backfill)
+                tuning.append({"config": config, "ndcg@10": value})
+                values.append(value)
+                print(f"{system} {config}: ndcg@10={value:.5f} ({time.time() - started:.0f}s)", flush=True)
+            best = int(np.argmax(values))
+        else:
+            chosen = frozen.read(f"val/summary_{system}.json")["config"]
+            best = next(i for i, (config, _) in enumerate(options) if config == chosen)
+        model = options[best][1]()
+        scores = evaluate(model, full, backfill)
         tables[system] = ranks_table(full, scores)
         write_ranks(out / f"ranks_{system}.parquet", tables[system])
+        if frozen is not None and window == WINDOWS["test"]:
+            s1 = evaluate(model, all_catalogue(full), backfill)
+            write_ranks(out / f"ranks_{system}_allcat.parquet", ranks_table(full, s1))
         slices = summarize(tables[system], resamples=resamples, **SLICES)
-        summary = {
-            "system": system,
-            "window": window,
-            "config": options[best][0],
-            "coverage@10": scores.coverage_at_10,
-            "tuning_events": len(sample.rows),
-            "tuning": tuning,
-            "slices": slices,
-            "seconds": round(time.time() - started),
-        } | meta
+        summary = (
+            {
+                "system": system,
+                "window": window,
+                "config": options[best][0],
+                "coverage@10": scores.coverage_at_10,
+                "tuning_events": len(sample.rows),
+                "tuning": tuning,
+                "slices": slices,
+                "seconds": round(time.time() - started),
+            }
+            | ({"refit": frozen.record()} if frozen else {})
+            | meta
+        )
         (out / f"summary_{system}.json").write_text(json.dumps(summary, indent=1) + "\n", encoding="utf-8")
         print(f"{system}: {slices['all']['metrics']['ndcg@10']}", flush=True)
     pairs = [(a, "popularity") for a in tables if a != "popularity" and "popularity" in tables]
@@ -145,15 +175,20 @@ def main() -> None:
     ap.add_argument("--data", type=Path, help="folder with events.parquet and items.parquet (found if omitted)")
     ap.add_argument("--split", type=Path, help="split.json (next to the data folder if omitted)")
     ap.add_argument("--out", type=Path, required=True)
-    ap.add_argument("--window", choices=["val"], default="val", help="test and holdout are scored only in M7")
+    ap.add_argument("--window", choices=list(WINDOWS), default="val", help="test and holdout refit frozen settings")
+    ap.add_argument("--frozen", type=Path, help="results/<category> with the committed validation summaries")
     ap.add_argument("--systems", nargs="+", default=["popularity", "covisitation", "bpr"])
     ap.add_argument("--tune-events", type=int, default=20_000)
     ap.add_argument("--resamples", type=int, default=RESAMPLES)
     args = ap.parse_args()
     folder = args.data or next(Path("/kaggle/input").rglob("events.parquet")).parent
     split = json.loads((args.split or folder.parent / "split.json").read_text(encoding="utf-8"))
-    meta = {"code_commit": os.environ.get("NEXTPLAY_COMMIT", "local")}
-    run(load_data(folder, split), args.out, 1, args.systems, args.tune_events, args.resamples, meta)
+    meta = {"code_commit": commit_from_env()}
+    if args.window != "val" and not args.frozen:
+        ap.error("--frozen is needed for test and holdout")
+    frozen = Frozen(args.frozen, args.window) if args.window != "val" else None
+    data = load_data(folder, split)
+    run(data, args.out, WINDOWS[args.window], args.systems, args.tune_events, args.resamples, meta, frozen)
 
 
 if __name__ == "__main__":
