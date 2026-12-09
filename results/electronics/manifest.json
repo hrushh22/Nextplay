@@ -1,0 +1,20 @@
+{
+ "source": {
+  "repo": "McAuley-Lab/Amazon-Reviews-2023",
+  "revision": "2b6d039ed471f2ba5fd2acb718bf33b0a7e5598e",
+  "category": "Electronics"
+ },
+ "code_commit": "3523db36afc92cdab81f6739997e34ff4151884e",
+ "events": {
+  "rows": 43360760,
+  "sha256": "8b10687f70ef3e4eb2270f3c8166b54a30d4578b2f94985d35484709e18110ef"
+ },
+ "items": {
+  "rows": 1609918,
+  "sha256": "e55264ce95a25c70657850a80363974656898b1e1e8c3cf42c61f4b43892c5d3"
+ },
+ "users": {
+  "rows": 18285999,
+  "sha256": "e8cd6e3822133f18a7258fde12543769d3708ad1eae4bd6cb90ff55561ff72ac"
+ }
+}
