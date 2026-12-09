@@ -3,14 +3,15 @@
 locust -f loadtest/locustfile.py --host http://localhost:8000 --headless -u 50 -r 10 -t 60s --csv results/serving/load
 """
 
+import os
 import random
 
 from locust import HttpUser, between, task
 
-CATALOGUE = 137_000
+CATALOGUE = int(os.environ.get("NEXTPLAY_ITEMS", "137000"))  # 1600000 for the scale track
 
 
-class Shopper(HttpUser):  # type: ignore[misc]
+class Shopper(HttpUser):
     wait_time = between(0.05, 0.2)
 
     def on_start(self) -> None:

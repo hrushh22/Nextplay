@@ -8,6 +8,7 @@ redistribution licence. Synthetic ones have the same shapes and cost, so latency
 from __future__ import annotations
 
 import json
+import time
 from pathlib import Path
 
 import numpy as np
@@ -17,7 +18,8 @@ from scipy import sparse
 
 from nextplay import features
 from nextplay.models import dcn, twotower
-from nextplay.serving.engine import Engine, ExactIndex, HnswIndex, Index, load_calibrator, save_calibrator
+from nextplay.serving import onnx
+from nextplay.serving.engine import Engine, ExactIndex, HnswIndex, Index, load_calibrator, rss_bytes, save_calibrator
 
 Floats = NDArray[np.float32]
 
@@ -46,10 +48,13 @@ def save(
     )
     sparse.save_npz(out / "similar.npz", table.similar)
     np.save(out / "vectors.npy", vectors.astype(np.float16))
+    onnx.export(tower, ranker, out)
     (out / "meta.json").write_text(json.dumps({"items": len(vectors), "dim": vectors.shape[1]}), encoding="utf-8")
 
 
-def load(directory: Path, index: str = "exact") -> Engine:
+def load(directory: Path, index: str = "exact", runtime: str = "onnx") -> Engine:
+    """`index`: exact or hnsw. `runtime`: onnx (onnxruntime for the user tower and the ranker; the files are written
+    next to the checkpoints if missing) or torch (the reference path)."""
     tower_file = torch.load(directory / "tower.pt", weights_only=False)
     ranker_file = torch.load(directory / "ranker.pt", weights_only=False)
     with np.load(directory / "items.npz") as f:
@@ -71,8 +76,27 @@ def load(directory: Path, index: str = "exact") -> Engine:
     ranker = dcn.DCNv2(rcfg, state["mean"], state["std"])
     ranker.load_state_dict(state)
     vectors = np.load(directory / "vectors.npy").astype(np.float32)
+    before, started = rss_bytes(), time.perf_counter()
     chosen: Index = HnswIndex(vectors) if index == "hnsw" else ExactIndex(vectors)
-    return Engine(tower, ranker, load_calibrator(directory / "calibrator.npz"), table, chosen)
+    built = time.perf_counter() - started
+    # HNSW copies the vectors and adds its links; the exact index keeps the array it is given
+    index_bytes = max(rss_bytes() - before, 0) if index == "hnsw" else vectors.nbytes
+    session = None
+    if runtime == "onnx":
+        if not (directory / onnx.TOWER_FILE).exists():
+            onnx.export(tower, ranker, directory)
+        session = onnx.OnnxModels(directory, tower.ids.numpy(), tower.text.numpy(), cfg.history)
+    engine = Engine(
+        tower,
+        ranker,
+        load_calibrator(directory / "calibrator.npz"),
+        table,
+        chosen,
+        onnx=session,
+        vectors=np.load(directory / "vectors.npy", mmap_mode="r"),
+    )
+    engine.load_stats = {"index_build_seconds": built, "index_bytes": float(index_bytes)}
+    return engine
 
 
 def synthetic(out: Path, items: int, text_dim: int = 32, neighbours: int = 20, dim: int = 64, seed: int = 0) -> None:

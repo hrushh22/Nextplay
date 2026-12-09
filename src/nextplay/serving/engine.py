@@ -7,17 +7,21 @@ test in tests/test_serving.py checks that.
 
 from __future__ import annotations
 
+import os
 import time
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Protocol
+from typing import TYPE_CHECKING, Any, Protocol
 
 import numpy as np
 from numpy.typing import NDArray
 
 from nextplay import features
 from nextplay.models import dcn, twotower
+
+if TYPE_CHECKING:
+    from nextplay.serving.onnx import OnnxModels
 
 Ints = NDArray[np.int64]
 Floats = NDArray[np.float32]
@@ -60,11 +64,21 @@ class HnswIndex:
         return ids.astype(np.int64), scores
 
 
+def rss_bytes() -> int:
+    """Resident memory of this process (Linux; 0 elsewhere)."""
+    try:
+        with open("/proc/self/statm", encoding="ascii") as f:
+            return int(f.read().split()[1]) * os.sysconf("SC_PAGE_SIZE")
+    except OSError:
+        return 0
+
+
 @dataclass
 class Hit:
     item: int
     score: float  # the ranker's logit
     probability: float  # calibrated chance that this is the user's next item, among the candidates shown
+    why: dict[str, Any] | None = None  # only when explanations were asked for
 
 
 class Engine:
@@ -77,48 +91,107 @@ class Engine:
         index: Index,
         candidates: int = 200,
         oversample: int = 64,
+        onnx: OnnxModels | None = None,
+        vectors: NDArray[np.floating[Any]] | None = None,
     ) -> None:
+        """`onnx`: run the user tower and the ranker with onnxruntime instead of torch. `vectors`: item vectors for
+        the "nearest history item" explanation (may be a float16 memory map)."""
         tower.eval()
         ranker.eval()
         self.tower, self.ranker, self.calibrator, self.table = tower, ranker, calibrator, table
         self.index, self.candidates, self.oversample = index, candidates, oversample
+        self.onnx, self.vectors = onnx, vectors
+        self.load_stats: dict[str, float] = {}  # set by artifacts.load: index build seconds and index memory
+
+    def encode(self, history: Ints) -> Floats:
+        if self.onnx is not None:
+            return self.onnx.query(history)
+        out: Floats = self.tower.users_from([history]).numpy()
+        return out
+
+    def score(self, block: Floats) -> Floats:
+        """Ranker logits for a (candidates, features) block."""
+        if self.onnx is not None:
+            return self.onnx.logits(block)
+        logits: Floats = dcn.predict(self.ranker, block[None])[0]
+        return logits
 
     def retrieve(self, history: Ints, now: int) -> tuple[Ints, Floats]:
         """The best `candidates` items by two-tower score that are available at `now` and not in the history."""
-        query = self.tower.users_from([history]).numpy()
+        query = self.encode(history)
         ids, scores = self.index.search(query, self.candidates + len(history) + self.oversample)
         ids, scores = ids[0], scores[0]
         keep = (ids >= 0) & (self.table.available_at[np.maximum(ids, 0)] <= now) & ~np.isin(ids, history)
         return ids[keep][: self.candidates], scores[keep][: self.candidates]
 
-    def rank(self, history: Ints, now: int, previous: int, items: Ints, scores: Floats) -> Floats:
+    def block(self, history: Ints, now: int, previous: int, items: Ints, scores: Floats) -> Floats:
+        """The ranker's input for one user's candidates: (candidates, len(features.NAMES))."""
         block = features.event_block(self.table, history, now, previous, items, scores)
         both = features.covisitation(self.table, [history], items[None, :])[0]
         for name, column in (("covis_recent", 0), ("covis_newest", 1)):
             block[:, features.NAMES.index(name)] = both[:, column]
-        logits: Floats = dcn.predict(self.ranker, block[None])[0]
-        return logits
+        return block
 
-    def recommend(self, history: Sequence[int], now: int, previous: int | None = None, k: int = 10) -> list[Hit]:
+    def rank(self, history: Ints, now: int, previous: int, items: Ints, scores: Floats) -> Floats:
+        return self.score(self.block(history, now, previous, items, scores))
+
+    def explain(
+        self, history: Ints, items: Ints, block: Floats, logits: Floats, order: Ints, top: int = 3
+    ) -> list[dict[str, Any]]:
+        """For each ranked candidate in `order`: the history item whose vector is most similar, the retrieval source
+        and rank, and the feature groups whose removal (set to zero) lowers the logit most. One extra ranker call
+        over len(GROUPS) x len(order) rows."""
+        groups = list(features.GROUPS)
+        rows = block[order]
+        zeroed = np.repeat(rows[None], len(groups), axis=0)
+        for g, name in enumerate(groups):
+            zeroed[g][:, [features.NAMES.index(f) for f in features.GROUPS[name]]] = 0.0
+        drops = logits[order][None, :] - self.score(zeroed.reshape(-1, rows.shape[1])).reshape(len(groups), -1)
+        recent = history[-20:]
+        out: list[dict[str, Any]] = []
+        for j, i in enumerate(order):
+            why: dict[str, Any] = {"source": "two_tower", "retrieval_rank": int(i)}
+            if self.vectors is not None:
+                sims = np.asarray(self.vectors[recent], dtype=np.float32) @ np.asarray(
+                    self.vectors[items[i]], dtype=np.float32
+                )
+                best = int(np.argmax(sims))
+                why["nearest_history_item"] = int(recent[best])
+                why["nearest_similarity"] = float(sims[best])
+            ranked = np.argsort(-drops[:, j], kind="stable")[:top]
+            why["top_groups"] = [{"group": groups[g], "logit_drop": float(drops[g, j])} for g in ranked]
+            out.append(why)
+        return out
+
+    def recommend(
+        self, history: Sequence[int], now: int, previous: int | None = None, k: int = 10, explain: bool = False
+    ) -> list[Hit]:
         """`history`: the user's earlier items, oldest first (at least one). `now`: request time in ms.
         `previous`: time of the user's latest event in ms (defaults to `now`)."""
-        return self.recommend_timed(history, now, previous, k)[0]
+        return self.recommend_timed(history, now, previous, k, explain)[0]
 
     def recommend_timed(
-        self, history: Sequence[int], now: int, previous: int | None = None, k: int = 10
+        self, history: Sequence[int], now: int, previous: int | None = None, k: int = 10, explain: bool = False
     ) -> tuple[list[Hit], dict[str, float]]:
-        """Like `recommend`, plus milliseconds spent in each stage."""
+        """Like `recommend`, plus milliseconds spent in each stage (and `explain_ms` with `explain`)."""
         past = np.asarray(history, dtype=np.int64)
         t0 = time.perf_counter()
         items, scores = self.retrieve(past, now)
         t1 = time.perf_counter()
         if len(items) == 0:
             return [], {"retrieve_ms": (t1 - t0) * 1000, "rank_ms": 0.0}
-        logits = self.rank(past, now, now if previous is None else previous, items, scores)
+        block = self.block(past, now, now if previous is None else previous, items, scores)
+        logits = self.score(block)
         order = np.argsort(-logits, kind="stable")[:k]
         probability = self.calibrator(dcn.sigmoid(logits[order]))
         hits = [Hit(int(items[i]), float(logits[i]), float(p)) for i, p in zip(order, probability, strict=True)]
-        return hits, {"retrieve_ms": (t1 - t0) * 1000, "rank_ms": (time.perf_counter() - t1) * 1000}
+        t2 = time.perf_counter()
+        timings = {"retrieve_ms": (t1 - t0) * 1000, "rank_ms": (t2 - t1) * 1000}
+        if explain:
+            for hit, why in zip(hits, self.explain(past, items, block, logits, order), strict=True):
+                hit.why = why
+            timings["explain_ms"] = (time.perf_counter() - t2) * 1000
+        return hits, timings
 
     def popular(self, now: int, k: int = 10) -> list[Hit]:
         """For a user with no history: the most popular items of the last 30 days that exist at `now`."""

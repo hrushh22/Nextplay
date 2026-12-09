@@ -2,6 +2,7 @@
 
     python -m nextplay.serving.bench --items 137000 --index exact --requests 300 --out results/serving/stages.json
 
+Use --items 1600000 for the scale track (about 4 GB of memory with HNSW while the artifacts are built).
 Run HNSW on Linux only: on macOS faiss and torch each bundle an OpenMP runtime and cannot share a process.
 """
 
@@ -27,13 +28,14 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--items", type=int, default=137_000)
     ap.add_argument("--index", choices=["exact", "hnsw"], default="exact")
+    ap.add_argument("--runtime", choices=["onnx", "torch"], default="onnx")
     ap.add_argument("--requests", type=int, default=300)
     ap.add_argument("--out", type=Path)
     args = ap.parse_args()
     with tempfile.TemporaryDirectory() as tmp:
         built = time.time()
         artifacts.synthetic(Path(tmp), args.items)
-        engine = artifacts.load(Path(tmp), args.index)
+        engine = artifacts.load(Path(tmp), args.index, args.runtime)
         setup = time.time() - built
         rng = np.random.default_rng(1)
         stages: dict[str, list[float]] = {"retrieve_ms": [], "rank_ms": [], "total_ms": []}
@@ -49,6 +51,8 @@ def main() -> None:
     report = {
         "items": args.items,
         "index": args.index,
+        "runtime": args.runtime,
+        **engine.load_stats,
         "requests": args.requests,
         "setup_seconds": setup,
         "stages": {name: percentiles(values) for name, values in stages.items()},

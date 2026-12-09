@@ -1,0 +1,9 @@
+# helm install nextplay deploy/helm/nextplay -f deploy/helm/nextplay/values-scale.yaml
+# The 1.6M-item scale track on a 7 GB CI runner: the vectors (410 MB), the HNSW copy and links (about 800 MB), the
+# co-visitation matrix and text table (about 500 MB) and the synthetic build's peak must fit in the pod limit.
+items: 1600000
+index: hnsw
+runtime: onnx
+resources:
+  requests: {cpu: 1000m, memory: 3Gi}
+  limits: {memory: 5Gi}

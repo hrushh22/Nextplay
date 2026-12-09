@@ -5,6 +5,7 @@ image:
 replicas: 1
 items: 137000        # synthetic catalogue size; 1600000 for the scale track
 index: hnsw          # exact or hnsw
+runtime: onnx        # onnx (onnxruntime) or torch
 resources:
   requests: {cpu: 500m, memory: 1Gi}
   limits: {memory: 3Gi}

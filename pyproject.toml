@@ -19,6 +19,9 @@ serve = [
     "fakeredis>=2.41.0",
     "fastapi>=0.165.2",
     "httpx>=0.29.0",
+    "onnx>=1.23.2",
+    "onnxruntime>=1.32.0",
+    "onnxscript>=0.7.2",
     "psycopg[binary]>=3.3.10",
     "redis>=8.2.0",
     "uvicorn>=0.56.0",
@@ -48,7 +51,7 @@ files = ["src", "tests"]
 testpaths = ["tests"]
 
 [[tool.mypy.overrides]]
-module = ["scipy.*", "implicit.*", "mlflow.*", "torch.*", "transformers.*", "faiss.*"]
+module = ["scipy.*", "implicit.*", "mlflow.*", "torch.*", "transformers.*", "faiss.*", "onnxruntime.*"]
 ignore_missing_imports = true
 follow_imports = "skip"
 

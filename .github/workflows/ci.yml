@@ -36,10 +36,22 @@ jobs:
           ./gitleaks git --redact --verbose .
 
   serving:
-    # Builds the image, deploys it with Redis and Postgres to a kind cluster, and load-tests it. Results are kept as
-    # a build artifact; this job is slower than `check`, so it does not block it.
+    # Builds the image, deploys it with Redis and Postgres to a kind cluster, and load-tests it, at two catalogue
+    # sizes: 137K items (Video_Games scale) and 1.6M items (the Electronics scale track, same image, HNSW index).
+    # Reports p50/p95/p99 against users and requests per second, index build time and index memory; results are kept
+    # as build artifacts. Slower than `check`, so it does not block it. The 1.6M case needs about 4-5 GB of the
+    # runner's 7 GB, so nothing else runs beside it.
+    name: serving (${{ matrix.label }})
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: ${{ matrix.timeout }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {label: 137k, items: 137000, timeout: 45, values: "", bench: "exact hnsw"}
+          - {label: 1.6m, items: 1600000, timeout: 90, values: "-f deploy/helm/nextplay/values-scale.yaml", bench: "hnsw"}
+    env:
+      NEXTPLAY_ITEMS: ${{ matrix.items }}
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v7
@@ -49,8 +61,10 @@ jobs:
       - name: Stage latency, in process
         run: |
           mkdir -p results/serving
-          uv run python -m nextplay.serving.bench --items 137000 --index exact --out results/serving/stages_exact_137k.json
-          uv run python -m nextplay.serving.bench --items 137000 --index hnsw --out results/serving/stages_hnsw_137k.json
+          for index in ${{ matrix.bench }}; do
+            uv run python -m nextplay.serving.bench --items $NEXTPLAY_ITEMS --index $index --requests 200 \
+              --out results/serving/stages_${index}_${{ matrix.label }}.json
+          done
       - name: Build the image
         run: docker build -t nextplay:ci .
       - uses: helm/kind-action@v1
@@ -58,21 +72,28 @@ jobs:
         run: |
           kind load docker-image nextplay:ci --name chart-testing || kind load docker-image nextplay:ci
           helm lint deploy/helm/nextplay
-          helm install nextplay deploy/helm/nextplay --wait --timeout 10m
+          helm install nextplay deploy/helm/nextplay ${{ matrix.values }} --set items=$NEXTPLAY_ITEMS --wait --timeout 25m
       - name: Load test
         run: |
           kubectl port-forward svc/api 8000:8000 &
           sleep 5
-          curl -sf localhost:8000/health
+          curl -sf localhost:8000/health | tee results/serving/health.json
           for users in 10 25 50 100; do
             uv run --group loadtest locust -f loadtest/locustfile.py --host http://localhost:8000 --headless \
               -u $users -r 10 -t 45s --csv results/serving/load_u$users
           done
-          uv run python scripts/summarize_load.py results/serving results/serving/load.json
+          curl -sf "localhost:8000/recommend?user=u1&explain=true&k=3" | tee results/serving/explain_sample.json
+          uv run python scripts/summarize_load.py results/serving results/serving/load.json \
+            results/serving/health.json results/serving/load.md
+          { echo "### Serving, ${{ matrix.label }} items"; cat results/serving/load.md; } >> "$GITHUB_STEP_SUMMARY"
       - if: always()
-        run: kubectl get pods -o wide && kubectl logs deploy/api --tail=50 || true
+        run: |
+          free -m
+          kubectl get pods -o wide
+          kubectl top pods || true
+          kubectl logs deploy/api --tail=50 || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: serving-results
+          name: serving-results-${{ matrix.label }}
           path: results/serving
