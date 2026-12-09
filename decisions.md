@@ -76,3 +76,6 @@ Each entry: options considered, choice, why, and what would change it.
   period {365, 730} days. Everything else, including the ID-dropout rule, is unchanged. Validation only; test and
   holdout are untouched.
 - **First run:** kept in the git history (commit 91bfbad): NDCG@10 0.0203, Recall@100 0.1531.
+- **Round 2 result:** size 32 won (validation-sample NDCG@10 0.0240, against 0.0226 for 64); dropout 0.1, a
+  730-day period and, on size 32, a 365-day period all lost. Full-validation NDCG@10 rose from 0.0212 to 0.0222.
+- **Round 3:** size 32 is again the smallest tried, so size 16 and dropout 0.1 on the best setting, then stop.

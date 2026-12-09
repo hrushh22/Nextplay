@@ -27,8 +27,9 @@ from nextplay.eval.stats import RESAMPLES
 from nextplay.models import sasrec
 
 SEEDS = (0, 1, 2)
-# the first round's best sat at the edge of its grid, and the training period had not been tuned
-WIDER: tuple[dict[str, Any], ...] = ({"dropout": 0.1}, {"train_days": 730}, {"dim": 32}, {"train_days": 365})
+# Later rounds, each from the best so far. Round 2 tried dropout 0.1, train_days 730, dim 32 and train_days 365
+# (dim 32 won); round 3, below, goes one step further because 32 was the smallest size tried.
+WIDER: tuple[dict[str, Any], ...] = ({"dim": 16}, {"dropout": 0.1})
 
 
 def run(
