@@ -58,6 +58,15 @@ STEPS: dict[str, dict[str, Any]] = {
         "gpu": True,
         "max_hours": 3,
     },
+    "sasrec-last": {  # round 3: reads round 2's tuning record, so it needs that job's output
+        "module": "nextplay.sequential",
+        "packages": [],
+        "needs": ["data", "baselines", "sasrec-wide"],
+        "folder": "sasrec",
+        "system": True,
+        "gpu": True,
+        "max_hours": 3,
+    },
     "ranker": {
         "module": "nextplay.ranking",
         "packages": [],
