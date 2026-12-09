@@ -63,7 +63,7 @@ def table(summaries: dict[str, dict[str, Any]]) -> str:
     note = (
         f"Validation window, Video_Games: {first['all']['events']:,} events from {first['all']['users']:,} users "
         f"({first['cold']['events']:,} on cold items). Means over users with 95% bootstrap intervals. "
-        "Popularity, co-visitation and BPR cannot recommend unseen items, so their cold-item recall is 0 by "
+        "Popularity, co-visitation, BPR and SASRec cannot recommend unseen items, so their cold-item recall is 0 by "
         "construction. "
         "Test and holdout are not scored yet."
     )
