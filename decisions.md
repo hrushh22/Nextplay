@@ -67,6 +67,11 @@ Each entry: options considered, choice, why, and what would change it.
 - **First round:** embedding size {64, 128} and dropout {0.2, 0.5}. The winner (64, 0.2) was the smallest of both.
 - **Second round:** one change at a time from the best so far: dropout 0.1, a 730-day and a 365-day training period,
   size 32. Chosen by validation NDCG@10, like the first.
+- **Round 2 result:** size 32 won (validation-sample NDCG@10 0.0240, against 0.0226 for 64); dropout 0.1, a
+  730-day period and, on size 32, a 365-day period all lost. Full-validation NDCG@10 rose from 0.0212 to 0.0222.
+- **Round 3:** size 32 is again the smallest tried, so size 16 and dropout 0.1 on the best setting, then stop.
+- **Round 3 result:** size 16 (0.0223) and dropout 0.1 on size 32 (0.0225) both lost to size 32 with dropout 0.2
+  (0.0240 on the tuning sample). Tuning stops here; SASRec's reported setting is size 32, dropout 0.2, all history.
 
 ## 9. Two-tower training length and grid
 - **What happened:** in the first two-tower run nearly every training run peaked in its last or second-to-last epoch
@@ -76,8 +81,21 @@ Each entry: options considered, choice, why, and what would change it.
   period {365, 730} days. Everything else, including the ID-dropout rule, is unchanged. Validation only; test and
   holdout are untouched.
 - **First run:** kept in the git history (commit 91bfbad): NDCG@10 0.0203, Recall@100 0.1531.
-- **Round 2 result:** size 32 won (validation-sample NDCG@10 0.0240, against 0.0226 for 64); dropout 0.1, a
-  730-day period and, on size 32, a 365-day period all lost. Full-validation NDCG@10 rose from 0.0212 to 0.0222.
-- **Round 3:** size 32 is again the smallest tried, so size 16 and dropout 0.1 on the best setting, then stop.
-- **Round 3 result:** size 16 (0.0223) and dropout 0.1 on size 32 (0.0225) both lost to size 32 with dropout 0.2
-  (0.0240 on the tuning sample). Tuning stops here; SASRec's reported setting is size 32, dropout 0.2, all history.
+- **Second run result:** temperature 0.2 and a 365-day period won. Full-validation NDCG@10 0.0206, Recall@100
+  0.1668 (from 0.1531).
+
+## 10. Ranker settings and what the ablations showed
+- **Grid:** four DCN-v2 shapes (1, 2 or 3 cross layers on a 64-32 MLP; 2 cross layers on 128-64), chosen by
+  NDCG@10 on the ranker's own early-stopping users. One cross layer on 64-32 won, but the four lie within 0.0017
+  of each other on the tuning sample, so shape matters little here.
+- **Epoch cap:** the winner ran all 20 epochs (best epoch 17). Its curve was flat from epoch 10 (0.0303 to
+  0.0308), so the cap was not raised: unlike the two-tower case (entry 9), more epochs would add little.
+- **Ablations (validation NDCG@10, 3 seeds):** removing popularity features costs the most (0.0338 to 0.0270),
+  then co-visitation (0.0289), content (0.0317) and user features (0.0322). Removing the retrieval features
+  changes nothing (0.0339; paired difference −0.0001 [−0.0007, 0.0004]): the ranker gets its gain from
+  combining other signals on the retrieved 200, not from the retriever's score.
+- **Consequence:** the multi-source system (two-tower, SASRec, co-visitation and popularity candidates) is
+  worth building, because the candidate set, not the retriever score, is what the ranker depends on. Only 23% of
+  targets are in the two-tower top 200, which caps Recall@200.
+- **Would change it:** a test-window result in which the gap to SASRec closes, which would point to validation
+  overfitting in the ranker's choices.

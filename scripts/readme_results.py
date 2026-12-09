@@ -30,8 +30,9 @@ NAMES = {
     "bpr": "BPR matrix factorisation",
     "twotower": "Two-tower (retrieval only, 3 seeds)",
     "sasrec": "SASRec (3 seeds)",
+    "two_stage": "Two-stage: two-tower top 200 + DCN-v2 (3 seeds)",
 }
-FOLDERS = {"twotower": "twotower", "sasrec": "sasrec"}  # every other system is in val/
+FOLDERS = {"twotower": "twotower", "sasrec": "sasrec", "two_stage": "ranker"}  # every other system is in val/
 COLUMNS = [("all", "ndcg@10"), ("all", "recall@50"), ("all", "recall@100"), ("cold", "recall@50")]
 
 
@@ -65,6 +66,7 @@ def table(summaries: dict[str, dict[str, Any]]) -> str:
         f"({first['cold']['events']:,} on cold items). Means over users with 95% bootstrap intervals. "
         "Popularity, co-visitation, BPR and SASRec cannot recommend unseen items, so their cold-item recall is 0 by "
         "construction. "
+        "The two-stage row ranks only the 200 retrieved candidates; targets outside them count as misses. "
         "Test and holdout are not scored yet."
     )
     return "\n".join([START, "", note, "", *lines, "", END])

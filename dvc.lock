@@ -54,3 +54,42 @@ stages:
       md5: dcb716ad821f56802ea990df2a3b7adf
       size: 4273
       isexec: true
+  ranker_video_games:
+    cmd: python scripts/kaggle_job.py ranker --category Video_Games --wait
+    deps:
+    - path: results/video_games/twotower
+      hash: md5
+      md5: 469b9cd825a0f70d020126afd4abcb42.dir
+      size: 3074948
+      nfiles: 19
+    - path: results/video_games/val
+      hash: md5
+      md5: ab04bdfa04822cd07fe0c938708551b3.dir
+      size: 768304
+      nfiles: 7
+    - path: src/nextplay/features.py
+      hash: md5
+      md5: 10d1fb92deff5cc53ea8791bde7be020
+      size: 7270
+      isexec: true
+    - path: src/nextplay/models/dcn.py
+      hash: md5
+      md5: 950b4acef7c360b5e8e168124746ab24
+      size: 6866
+      isexec: true
+    - path: src/nextplay/models/twotower.py
+      hash: md5
+      md5: 555affda45134fe2279e09d975b6303c
+      size: 12351
+      isexec: true
+    - path: src/nextplay/ranking.py
+      hash: md5
+      md5: 72af9a83e66472faef33d3d2845e0811
+      size: 12241
+      isexec: true
+    outs:
+    - path: results/video_games/ranker
+      hash: md5
+      md5: c269526c0273dec7dd1cbc3d52ad47db.dir
+      size: 4643127
+      nfiles: 28
