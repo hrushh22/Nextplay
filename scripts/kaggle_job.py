@@ -179,6 +179,42 @@ STEPS |= {
         "gpu": True,
         "max_hours": 3.0,
     },
+    # X1 scale track (Electronics): embeddings and two-tower on GPU, ANN benchmark and ranker on CPU
+    "scale-embed": {
+        "module": "nextplay.scale",
+        "args": ["embed"],
+        "packages": [],
+        "needs": ["data"],
+        "folder": "scale",
+        "system": True,
+        "gpu": True,
+        "max_hours": 1.5,
+    },
+    "scale-twotower": {
+        "module": "nextplay.scale",
+        "args": ["twotower", "--base", "--epochs", "5"],
+        "packages": [],
+        "needs": ["data", "scale-embed", "baselines"],
+        "folder": "scale",
+        "system": True,
+        "gpu": True,
+        "max_hours": 3.0,
+    },
+    "scale-ann": {
+        "module": "nextplay.scale",
+        "args": ["ann"],
+        "packages": ["faiss-cpu"],
+        "needs": ["scale-twotower"],
+        "folder": "scale",
+    },
+    "scale-ranker": {
+        "module": "nextplay.scale",
+        "args": ["ranker"],
+        "packages": [],
+        "needs": ["data", "scale-embed", "baselines", "scale-twotower"],
+        "folder": "scale",
+        "system": True,
+    },
     # the A/B replay arms, scored once after evals/holdout.lock is written
     "sasrec-holdout": {
         "module": "nextplay.sequential",
@@ -356,7 +392,7 @@ def main() -> None:
 
     step = STEPS[args.step]
     name = f"nextplay-{args.step}-{slug(args.category)}"
-    module_args = [step["module"], *step.get("args", []), "--out", "/kaggle/working"]
+    module_args = [step["module"], "--out", "/kaggle/working", *step.get("args", [])]
     if args.step == "data":
         module_args += ["--category", args.category]
     category_dir = slug(args.category).replace("-", "_")
