@@ -1,6 +1,9 @@
 """Tune SASRec on validation (NDCG@10), then train the chosen setting with 3 seeds.
 
-python -m nextplay.sequential --out results
+    python -m nextplay.sequential --out results
+
+A second round can continue from the first one's tuning record: it changes one setting at a time from the best so
+far (WIDER), and retrains the seeds only if something beats the first round.
 """
 
 from __future__ import annotations
@@ -24,6 +27,8 @@ from nextplay.eval.stats import RESAMPLES
 from nextplay.models import sasrec
 
 SEEDS = (0, 1, 2)
+# the first round's best sat at the edge of its grid, and the training period had not been tuned
+WIDER: tuple[dict[str, Any], ...] = ({"dropout": 0.1}, {"train_days": 730}, {"dim": 32}, {"train_days": 365})
 
 
 def run(
@@ -36,6 +41,8 @@ def run(
     meta: dict[str, Any],
     device: str = "cpu",
     tuning_hours: float = float("inf"),
+    previous: tuple[dict[str, Any], ...] = (),
+    changes: tuple[dict[str, Any], ...] = (),
 ) -> None:
     """Options left when `tuning_hours` have passed are skipped, so the seeds always get their time."""
     started = time.time()
@@ -43,19 +50,32 @@ def run(
     full = eval_set(data, 1)
     monitor = full.subset(monitor_events)
     backfill = popularity_order(data, full.cutoff)
-    tuning: list[dict[str, Any]] = []
-    scores_by_option: list[float] = []
+    tuning: list[dict[str, Any]] = list(previous)
     trained: dict[sasrec.Config, tuple[sasrec.SASRec, Recommender]] = {}
-    for cfg in options:
-        if tuning and time.time() - started > tuning_hours * 3600:
+
+    def best() -> sasrec.Config:
+        return sasrec.Config(**tuning[int(np.argmax([e["ndcg@10"] for e in tuning]))]["config"])
+
+    def attempt(cfg: sasrec.Config) -> None:
+        if any(sasrec.Config(**e["config"]) == cfg for e in tuning):
+            return
+        if trained and time.time() - started > tuning_hours * 3600:
             print(f"tuning time used up: skipping {cfg}", flush=True)
-            continue
+            return
         model, log, recommend = sasrec.train(cfg, data, full.cutoff, monitor, backfill, device)
         trained[cfg] = (model, recommend)
-        scores_by_option.append(max(e["ndcg@10"] for e in log))
-        tuning.append({"config": cfg.to_json(), "ndcg@10": scores_by_option[-1], "epochs": log})
+        score = max(e["ndcg@10"] for e in log)
+        tuning.append({"config": cfg.to_json(), "ndcg@10": score, "epochs": log} | meta)
         (out / "tuning_sasrec.json").write_text(json.dumps(tuning, indent=1) + "\n", encoding="utf-8")
-    chosen = options[int(np.argmax(scores_by_option))]
+
+    for cfg in options:
+        attempt(cfg)
+    for change in changes:
+        attempt(replace(best(), **change))
+    chosen = best()
+    if previous and chosen not in trained:
+        print("nothing beat the earlier round: its seeds and results stand", flush=True)
+        return
 
     ranks, coverage = [], []
     for seed in SEEDS:
@@ -101,7 +121,7 @@ def main() -> None:
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--monitor-events", type=int, default=20_000)
     ap.add_argument("--resamples", type=int, default=RESAMPLES)
-    ap.add_argument("--tuning-hours", type=float, default=1.25)
+    ap.add_argument("--tuning-hours", type=float, default=1.1)
     args = ap.parse_args()
     folder = args.data or next(Path("/kaggle/input").rglob("events.parquet")).parent
     split = json.loads((args.split or folder.parent / "split.json").read_text(encoding="utf-8"))
@@ -111,7 +131,21 @@ def main() -> None:
     meta = {"code_commit": os.environ.get("NEXTPLAY_COMMIT", "local"), "torch": torch.__version__, "device": device}
     data = load_data(folder, split)
     others = find_ranks(args.others)
-    run(data, args.out, options, others, args.monitor_events, args.resamples, meta, device, args.tuning_hours)
+    earlier = next(args.others.rglob("tuning_sasrec.json"), None)
+    previous = tuple(json.loads(earlier.read_text(encoding="utf-8"))) if earlier else ()
+    run(
+        data,
+        args.out,
+        [] if previous else options,
+        others,
+        args.monitor_events,
+        args.resamples,
+        meta,
+        device,
+        args.tuning_hours,
+        previous,
+        WIDER if previous else (),
+    )
 
 
 if __name__ == "__main__":

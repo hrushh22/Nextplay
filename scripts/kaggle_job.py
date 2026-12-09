@@ -48,6 +48,16 @@ STEPS: dict[str, dict[str, Any]] = {
         "gpu": True,
         "max_hours": 3,  # the weekly GPU quota is shared, so a stuck job must not drain it
     },
+    # a second tuning round: it reads the first round's tuning record and writes into the same results folder
+    "sasrec-wide": {
+        "module": "nextplay.sequential",
+        "packages": [],
+        "needs": ["data", "baselines", "sasrec"],
+        "folder": "sasrec",
+        "system": True,
+        "gpu": True,
+        "max_hours": 3,
+    },
     "ranker": {
         "module": "nextplay.ranking",
         "packages": [],

@@ -48,3 +48,16 @@ def test_end_to_end(tmp_path: Path) -> None:
     summary = json.loads((tmp_path / "summary_sasrec.json").read_text())
     log = summary["tuning"][0]["epochs"]
     assert log[-1]["loss"] < log[0]["loss"] and (tmp_path / "ranks_sasrec_s2.parquet").exists()
+
+
+def test_second_round_keeps_the_first_unless_beaten(tmp_path: Path) -> None:
+    data = make_data()
+    unbeatable = ({"config": SMALL.to_json(), "ndcg@10": 2.0, "epochs": []},)
+    changes = ({"dropout": 0.0}, {"dropout": SMALL.dropout})  # the second is the earlier setting itself
+    run(data, tmp_path, [], {}, 50, 100, {}, previous=unbeatable, changes=changes)
+    assert len(json.loads((tmp_path / "tuning_sasrec.json").read_text())) == 2
+    assert not (tmp_path / "summary_sasrec.json").exists()
+    beaten = ({"config": SMALL.to_json(), "ndcg@10": -1.0, "epochs": []},)
+    run(data, tmp_path, [], {}, 50, 100, {}, previous=beaten, changes=changes[:1])
+    summary = json.loads((tmp_path / "summary_sasrec.json").read_text())
+    assert summary["config"]["dropout"] == 0.0 and len(summary["tuning"]) == 2
