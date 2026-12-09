@@ -79,3 +79,5 @@ Each entry: options considered, choice, why, and what would change it.
 - **Round 2 result:** size 32 won (validation-sample NDCG@10 0.0240, against 0.0226 for 64); dropout 0.1, a
   730-day period and, on size 32, a 365-day period all lost. Full-validation NDCG@10 rose from 0.0212 to 0.0222.
 - **Round 3:** size 32 is again the smallest tried, so size 16 and dropout 0.1 on the best setting, then stop.
+- **Round 3 result:** size 16 (0.0223) and dropout 0.1 on size 32 (0.0225) both lost to size 32 with dropout 0.2
+  (0.0240 on the tuning sample). Tuning stops here; SASRec's reported setting is size 32, dropout 0.2, all history.
