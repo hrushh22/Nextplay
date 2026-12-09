@@ -9,7 +9,7 @@ current commit, packed into the job script. Test and holdout steps also carry th
 repo copy; the holdout steps refuse to run unless the lock matches (scripts/holdout_lock.py writes it).
 Dependency versions come from uv.lock. Large outputs (parquet tables) stay on Kaggle, where later jobs read
 them. Downloaded: JSON results and per-event ranks (no item ids, no review data; the ranker's test run also
-returns llm_candidates.parquet, integer item ids only), into results/<category>/. Jobs run Python 3.12, like
+returns llm_candidates.parquet, which holds per-user histories and is git-ignored), into results/<category>/. Jobs run Python 3.12, like
 local development and CI.
 
 Needs the Kaggle CLI (`uv sync --group kaggle`) and KAGGLE_API_TOKEN. `--dry-run` writes the job without pushing.
