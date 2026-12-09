@@ -1,5 +1,6 @@
 {
  "popularity": {"ndcg@10": 0.018, "recall@100": 0.12},
  "covisitation": {"ndcg@10": 0.018, "recall@100": 0.09},
- "bpr": {"ndcg@10": 0.011}
+ "bpr": {"ndcg@10": 0.011},
+ "sasrec": {"ndcg@10": 0.019, "recall@100": 0.12}
 }
