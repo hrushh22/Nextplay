@@ -1,0 +1,14 @@
+image:
+  repository: nextplay
+  tag: ci
+  pullPolicy: IfNotPresent
+replicas: 1
+items: 137000        # synthetic catalogue size; 1600000 for the scale track
+index: hnsw          # exact or hnsw
+resources:
+  requests: {cpu: 500m, memory: 1Gi}
+  limits: {memory: 3Gi}
+postgres:
+  user: nextplay
+  password: nextplay  # a throwaway value for local clusters; use a Secret store anywhere real
+  database: nextplay

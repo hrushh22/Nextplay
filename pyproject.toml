@@ -23,6 +23,9 @@ serve = [
     "redis>=8.2.0",
     "uvicorn>=0.56.0",
 ]
+loadtest = [
+    "locust>=2.48.0",
+]
 
 [build-system]
 requires = ["hatchling"]

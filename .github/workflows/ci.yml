@@ -34,3 +34,45 @@ jobs:
         run: |
           curl -sSfL https://github.com/gitleaks/gitleaks/releases/download/v8.28.0/gitleaks_8.28.0_linux_x64.tar.gz | tar -xz gitleaks
           ./gitleaks git --redact --verbose .
+
+  serving:
+    # Builds the image, deploys it with Redis and Postgres to a kind cluster, and load-tests it. Results are kept as
+    # a build artifact; this job is slower than `check`, so it does not block it.
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+      - run: make setup
+      - name: Stage latency, in process
+        run: |
+          mkdir -p results/serving
+          uv run python -m nextplay.serving.bench --items 137000 --index exact --out results/serving/stages_exact_137k.json
+          uv run python -m nextplay.serving.bench --items 137000 --index hnsw --out results/serving/stages_hnsw_137k.json
+      - name: Build the image
+        run: docker build -t nextplay:ci .
+      - uses: helm/kind-action@v1
+      - name: Deploy to kind
+        run: |
+          kind load docker-image nextplay:ci --name chart-testing || kind load docker-image nextplay:ci
+          helm lint deploy/helm/nextplay
+          helm install nextplay deploy/helm/nextplay --wait --timeout 10m
+      - name: Load test
+        run: |
+          kubectl port-forward svc/api 8000:8000 &
+          sleep 5
+          curl -sf localhost:8000/health
+          for users in 10 25 50 100; do
+            uv run --group loadtest locust -f loadtest/locustfile.py --host http://localhost:8000 --headless \
+              -u $users -r 10 -t 45s --csv results/serving/load_u$users
+          done
+          uv run python scripts/summarize_load.py results/serving results/serving/load.json
+      - if: always()
+        run: kubectl get pods -o wide && kubectl logs deploy/api --tail=50 || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: serving-results
+          path: results/serving

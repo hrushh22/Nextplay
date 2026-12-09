@@ -1,0 +1,21 @@
+# docker compose up --build   then   curl 'localhost:8000/recommend?user=u1'
+# Artifacts are synthetic unless a trained run's folder is mounted at /artifacts.
+services:
+  api:
+    build: .
+    ports: ["8000:8000"]
+    environment:
+      NEXTPLAY_SYNTHETIC_ITEMS: "137000"
+      NEXTPLAY_INDEX: hnsw
+      REDIS_URL: redis://redis:6379/0
+      DATABASE_URL: postgresql://nextplay:nextplay@postgres:5432/nextplay
+    depends_on:
+      redis: {condition: service_healthy}
+      postgres: {condition: service_healthy}
+  redis:
+    image: redis:7-alpine
+    healthcheck: {test: ["CMD", "redis-cli", "ping"], interval: 3s, retries: 20}
+  postgres:
+    image: postgres:16-alpine
+    environment: {POSTGRES_USER: nextplay, POSTGRES_PASSWORD: nextplay, POSTGRES_DB: nextplay}
+    healthcheck: {test: ["CMD-SHELL", "pg_isready -U nextplay"], interval: 3s, retries: 20}
