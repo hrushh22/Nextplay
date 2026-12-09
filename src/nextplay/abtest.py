@@ -8,7 +8,9 @@ tested on synthetic data and run on real data later without change.
 from __future__ import annotations
 
 import hashlib
+from collections.abc import Sequence
 from dataclasses import dataclass
+from typing import Any
 
 import numpy as np
 from numpy.typing import NDArray
@@ -19,7 +21,7 @@ Bools = NDArray[np.bool_]
 SALT = "nextplay-ab:"
 
 
-def treated(user_ids: list[int] | NDArray[np.int64]) -> Bools:
+def treated(user_ids: Sequence[int | str] | NDArray[Any]) -> Bools:
     """True for the treatment arm: a user is control when sha256(salt + id) is even."""
     return np.array([int(hashlib.sha256(f"{SALT}{u}".encode()).hexdigest(), 16) % 2 == 1 for u in user_ids])
 
