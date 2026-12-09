@@ -84,3 +84,31 @@ def test_training_runs_and_recommender_feeds_the_protocol() -> None:
     cold = tiger.Trie(ids, cold_items, SMALL.codes) if len(cold_items) else None
     scores = evaluate(tiger.recommender(model, trie, cold, 0.1), full.subset(60), backfill)
     assert len(scores.rank) == 60
+
+
+def test_epsilon_rule_and_full_run(tmp_path: object) -> None:
+    import json
+    from pathlib import Path
+
+    from nextplay.generative import pick_epsilon, run
+
+    assert pick_epsilon({0.0: (0.10, 0.00), 0.1: (0.098, 0.01), 0.3: (0.08, 0.05)}) == 0.1  # 0.3 falls below 95%
+    data = make_data()
+    out = Path(str(tmp_path))
+    run(
+        data,
+        text(data.n_items),
+        out,
+        RQ,
+        [SMALL],
+        {},
+        monitor_events=40,
+        resamples=100,
+        meta={},
+        epsilons=(0.0, 0.1),
+        seeds=(0, 1),
+    )
+    summary = json.loads((out / "summary_tiger.json").read_text())
+    assert summary["slices"]["all"]["events"] == len(eval_set(data, 1).rows) and summary["epsilon"] in (0.0, 0.1)
+    assert (out / "ranks_tiger_no_eps_s1.parquet").exists() and (out / "semantic_ids.json").exists()
+    assert "tiger - tiger_no_eps" in json.loads((out / "differences_tiger.json").read_text())

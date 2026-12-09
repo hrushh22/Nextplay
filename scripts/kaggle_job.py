@@ -67,6 +67,15 @@ STEPS: dict[str, dict[str, Any]] = {
         "gpu": True,
         "max_hours": 3,
     },
+    "tiger": {
+        "module": "nextplay.generative",
+        "packages": [],
+        "needs": ["data", "embed", "baselines", "twotower"],
+        "folder": "tiger",
+        "system": True,
+        "gpu": True,
+        "max_hours": 6,
+    },
     "ranker": {
         "module": "nextplay.ranking",
         "packages": [],

@@ -224,29 +224,38 @@ def mix(main: Ints, cold: Ints, epsilon: float, k: int = K) -> Ints:
     return np.array(out, np.int64)
 
 
-def recommender(model: Tiger, trie: Trie, cold_trie: Trie | None, epsilon: float, chunk: int = 128) -> Recommender:
-    """Beam search over all items (and over cold items only, if there are any), blended by `mix`."""
-
-    def items_of(history: Tensor, tree: Trie) -> list[Ints]:
+def beam_lists(model: Tiger, tree: Trie, es: EvalSet, chunk: int = 128) -> list[Ints]:
+    """The beam-search items of every event in `es`, best first."""
+    out: list[Ints] = []
+    for start in range(0, len(es.rows), chunk):
+        rows = es.rows[start : start + chunk]
+        history = history_matrix(es.data, rows, model.cfg.history).to(model.ids.device)
         codes, score = model.beam_search(history, tree, model.cfg.beam)
-        out = []
         for c, s in zip(codes.cpu().numpy(), score.cpu().numpy(), strict=True):
-            valid = np.isfinite(s)
-            out.append(tree.item(c[valid]))
-        return out
+            out.append(tree.item(c[np.isfinite(s)]))
+    return out
+
+
+def blended(main: list[Ints], cold: list[Ints] | None, epsilon: float, k: int) -> Recommender:
+    """A recommender over precomputed lists (one per event of the eval set, in order), so every epsilon can be
+    scored from one beam search."""
 
     def recommend(es: EvalSet, index: Ints) -> Sequence[Ints]:
-        result: list[Ints] = []
-        for start in range(0, len(index), chunk):
-            rows = es.rows[index[start : start + chunk]]
-            history = history_matrix(es.data, rows, model.cfg.history).to(model.ids.device)
-            main = items_of(history, trie)
-            if epsilon > 0 and cold_trie is not None:
-                cold = items_of(history, cold_trie)
-                result += [mix(m, c, epsilon, model.cfg.beam) for m, c in zip(main, cold, strict=True)]
-            else:
-                result += main
-        return result
+        if epsilon > 0 and cold is not None:
+            return [mix(main[i], cold[i], epsilon, k) for i in index]
+        return [main[i] for i in index]
+
+    return recommend
+
+
+def recommender(model: Tiger, trie: Trie, cold_trie: Trie | None, epsilon: float) -> Recommender:
+    """Beam search over all items (and over cold items only, if there are any), blended by `mix`."""
+
+    def recommend(es: EvalSet, index: Ints) -> Sequence[Ints]:
+        part = EvalSet(es.data, es.window, es.rows[index])
+        main = beam_lists(model, trie, part)
+        cold = beam_lists(model, cold_trie, part) if epsilon > 0 and cold_trie is not None else None
+        return blended(main, cold, epsilon, model.cfg.beam)(part, np.arange(len(index)))
 
     return recommend
 
