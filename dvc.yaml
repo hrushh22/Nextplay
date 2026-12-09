@@ -53,3 +53,26 @@ stages:
     outs:
       - results/video_games/twotower:
           cache: false
+  sasrec_video_games:
+    # then, to tune past the first grid: python scripts/kaggle_job.py sasrec-wide --category Video_Games --wait
+    cmd: python scripts/kaggle_job.py sasrec --category Video_Games --wait
+    deps:
+      - src/nextplay/sequential.py
+      - src/nextplay/models/sasrec.py
+      - results/video_games/manifest.json
+      - results/video_games/val
+    outs:
+      - results/video_games/sasrec:
+          cache: false
+  ranker_video_games:
+    cmd: python scripts/kaggle_job.py ranker --category Video_Games --wait
+    deps:
+      - src/nextplay/ranking.py
+      - src/nextplay/features.py
+      - src/nextplay/models/dcn.py
+      - src/nextplay/models/twotower.py
+      - results/video_games/twotower
+      - results/video_games/val
+    outs:
+      - results/video_games/ranker:
+          cache: false

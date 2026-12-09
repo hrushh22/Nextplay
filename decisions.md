@@ -52,3 +52,18 @@ Each entry: options considered, choice, why, and what would change it.
 - **Choice:** stop here. BPR is far behind both other baselines.
 - **Why it matters:** a later model that only beats an untuned baseline has shown nothing.
 - **Would change it:** a final system whose margin over these baselines is small.
+
+## 7. What the ranker learns from
+- **Problem:** if the ranker trains on candidates from a retriever that has already seen those events, the retrieval
+  score looks far better in training than it ever will be when serving.
+- **Choice:** for a cutoff c, the ranker learns from the 183 days before c, with a retriever and item statistics
+  fitted only on older data. The window is then scored with models fitted on everything before c. The older retriever
+  runs a fixed number of epochs, so the ranker's labels do not decide when it stops.
+- **Cost:** two retrievers per seed, and the ranker trains on a slightly weaker retriever than the one it reorders.
+- **Would change it:** a stream of logged impressions, where the scores shown at the time could be replayed.
+
+## 8. How hard SASRec was tuned
+- **Why:** it is the system the two-stage design must beat, so an under-tuned SASRec would make a win meaningless.
+- **First round:** embedding size {64, 128} and dropout {0.2, 0.5}. The winner (64, 0.2) was the smallest of both.
+- **Second round:** one change at a time from the best so far: dropout 0.1, a 730-day and a 365-day training period,
+  size 32. Chosen by validation NDCG@10, like the first.
