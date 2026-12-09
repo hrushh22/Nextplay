@@ -17,3 +17,6 @@ mlflow.db
 *.onnx
 *.faiss
 *.safetensors
+
+# per-user histories for the LLM reranker: kept on Kaggle, never committed
+**/llm_candidates.parquet
