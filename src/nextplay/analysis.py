@@ -417,12 +417,16 @@ def run_holdout(
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("window", choices=list(WINDOWS))
+    ap.add_argument("--frozen", type=Path, help="passed by the job runner with the packed settings; not needed here")
+    ap.add_argument("--window", dest="window_flag", choices=list(WINDOWS), help="as passed by the job runner")
     ap.add_argument("--data", type=Path, help="folder with events/items/users parquet (found if omitted)")
     ap.add_argument("--inputs", type=Path, default=Path("/kaggle/input"), help="where the refit jobs' ranks are")
     ap.add_argument("--repo", type=Path, default=Path(__file__).resolve().parents[2], help="for evals/holdout.lock")
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--resamples", type=int, default=RESAMPLES)
     args = ap.parse_args()
+    if args.window_flag and args.window_flag != args.window:
+        raise SystemExit(f"window {args.window} but the job runner says {args.window_flag}")
     folder = args.data or next(args.inputs.rglob("events.parquet")).parent
     split = json.loads((folder.parent / "split.json").read_text(encoding="utf-8"))
     data = load_data(folder, split)

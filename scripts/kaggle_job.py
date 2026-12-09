@@ -136,6 +136,49 @@ STEPS |= {
         "max_hours": 2.5,
         "window": "test",
     },
+    # multi-source candidates (validation): SASRec candidate lists on GPU, then everything else on CPU
+    "multisource-sasrec": {
+        "module": "nextplay.multisource",
+        "args": ["--stage", "sasrec"],
+        "packages": [],
+        "needs": ["data", "sasrec-wide"],
+        "folder": "multisource_sasrec",
+        "system": True,
+        "gpu": True,
+        "max_hours": 1.5,
+    },
+    "multisource": {
+        "module": "nextplay.multisource",
+        "packages": [],
+        "needs": ["data", "embed", "baselines", "twotower", "ranker", "sasrec-wide", "multisource-sasrec"],
+        "folder": "multisource",
+        "system": True,
+    },
+    # the analysis: verdicts, sensitivity, drift and staleness on test; the A/B replay on the holdout, once
+    "analysis-test": {
+        "module": "nextplay.analysis",
+        "args": ["test"],
+        "packages": [],
+        "needs": ["data", "baselines-test", "twotower-test", "ranker-test", "sasrec-test", "tiger-test"],
+        "folder": "test/analysis",
+    },
+    "analysis-holdout": {
+        "module": "nextplay.analysis",
+        "args": ["holdout"],
+        "packages": [],
+        "needs": ["data", "sasrec-test", "sasrec-holdout", "ranker-holdout"],
+        "folder": "holdout/analysis",
+        "window": "holdout",
+    },
+    # X2: an open LLM reorders the ranker's test candidates for 2,000 users
+    "llm": {
+        "module": "nextplay.llm_rerank",
+        "packages": ["vllm"],
+        "needs": ["data", "ranker-test"],
+        "folder": "test/llm",
+        "gpu": True,
+        "max_hours": 3.0,
+    },
     # the A/B replay arms, scored once after evals/holdout.lock is written
     "sasrec-holdout": {
         "module": "nextplay.sequential",
@@ -313,7 +356,7 @@ def main() -> None:
 
     step = STEPS[args.step]
     name = f"nextplay-{args.step}-{slug(args.category)}"
-    module_args = [step["module"], "--out", "/kaggle/working"]
+    module_args = [step["module"], *step.get("args", []), "--out", "/kaggle/working"]
     if args.step == "data":
         module_args += ["--category", args.category]
     category_dir = slug(args.category).replace("-", "_")
