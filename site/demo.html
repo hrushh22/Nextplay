@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>nextplay: in-browser demo</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<header class="top"><nav aria-label="Main">
+<a class="brand" href="index.html">nextplay</a>
+<a href="index.html">Report</a><a href="explorer.html">Explorer</a><a href="demo.html" aria-current="page">Demo</a>
+<button id="theme" type="button" aria-label="Switch between light and dark theme">Theme</button>
+</nav></header>
+<main class="wide">
+<h1>Build a game history, get recommendations</h1>
+<p class="lede">The user tower and the DCN-v2 ranker run in your browser with ONNX Runtime Web. Nothing you pick leaves your device. Add games in the order you played them, or start from a hand-made example.</p>
+<div id="banner"></div>
+<div class="demo-grid">
+<section aria-labelledby="h-hist">
+<h2 id="h-hist" style="border:0;margin-top:0">Your history</h2>
+<label for="q">Search titles</label>
+<div class="controls"><input type="search" id="q" placeholder="type part of a title" autocomplete="off" style="flex:1"></div>
+<div id="hits" class="hits" aria-live="polite"></div>
+<p class="why">Examples (hand-made, not real users):</p>
+<div id="examples"></div>
+<p class="why">History, oldest first:</p>
+<div id="history" aria-live="polite"></div>
+<button id="clear" type="button">Clear</button>
+</section>
+<section aria-labelledby="h-rec">
+<h2 id="h-rec" style="border:0;margin-top:0">Top 10</h2>
+<p id="status" class="why" aria-live="polite">Loading the model...</p>
+<ol id="recs" class="recs"></ol>
+<h3>Retrieval order, before the ranker</h3>
+<ol id="retrieval" class="recs why"></ol>
+</section>
+</div>
+<h2>How it works</h2>
+<ol>
+<li>The user tower turns the last 20 games into one vector (attention over the history plus the newest game).</li>
+<li>The browser scores every game in the demo list by dot product and keeps the 200 best that are not in your history.</li>
+<li>For each candidate it builds the ranker's features: retrieval score and rank, popularity and age, co-visitation with your last five games, text and store similarity, history length.</li>
+<li>The DCN-v2 ranker scores the 200 and an isotonic calibrator turns the score into a probability. The "why" shows the closest game in your history by vector similarity, and the feature groups whose removal lowers the score most.</li>
+</ol>
+<div class="note" id="limits"></div>
+</main>
+<footer>The bundle holds item ids, titles and model-derived vectors only: no reviews, ratings, user ids or images.</footer>
+<script src="js/common.js"></script>
+<script src="js/recommender.js"></script>
+<script src="vendor/ort/ort.min.js"></script>
+<script src="js/demo.js"></script>
+</body>
+</html>

@@ -1,0 +1,7 @@
+{
+ "examples": [
+  {"name": "Quest fan (made up)", "contains": "Quest", "take": 4},
+  {"name": "Racer fan (made up)", "contains": "Racer", "take": 4},
+  {"name": "Puzzle fan (made up)", "contains": "Puzzle", "take": 4}
+ ]
+}

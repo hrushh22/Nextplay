@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>nextplay: report</title>
+<meta name="description" content="A two-stage recommender compared with SASRec and generative retrieval on Amazon Reviews 2023, with time-split evaluation and confidence intervals.">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<header class="top"><nav aria-label="Main">
+<a class="brand" href="index.html">nextplay</a>
+<a href="index.html" aria-current="page">Report</a><a href="explorer.html">Explorer</a><a href="demo.html">Demo</a>
+<button id="theme" type="button" aria-label="Switch between light and dark theme">Theme</button>
+</nav></header>
+<main>
+<h1>What should you play next?</h1>
+<p class="lede">A two-stage recommender (two-tower retrieval, then a DCN-v2 ranker) against SASRec and generative retrieval, on Amazon Reviews 2023 Video_Games, evaluated on a time split with confidence intervals.</p>
+<div class="note"><strong>Status.</strong> Every number and chart on this page is drawn from the result files in the repository, in the browser. Right now only validation-window results exist. The pre-registered test verdicts, the TIGER comparison, the A/B replay, drift, the LLM reranker, the scale track and the serving latency are marked <em>pending</em> and fill in when their result files are added. Validation is where settings were chosen, so it is not the final answer to the questions below.</div>
+
+<h2 id="questions">Questions</h2>
+<ol>
+<li>Does two-tower retrieval plus a DCN-v2 ranker beat SASRec on NDCG@10, or match it at lower latency? (pre-registered primary question Q1)</li>
+<li>Does semantic-ID generative retrieval (TIGER) beat two-tower retrieval on Recall@50 for items unseen in training? (Q2)</li>
+</ol>
+<p>The test, the margin and the multiple-comparison correction are fixed in <a href="https://github.com/hrushh22/nextplay/blob/main/evals/preregistration.md">the pre-registration</a> before any test-window scoring. Q1 and Q2 share a Holm-Bonferroni correction. The paired bootstrap uses 10,000 resamples over users and reports 95% intervals.</p>
+<div data-slot="test_verdicts"><div class="pending"><strong>Test verdicts.</strong> Q1 and Q2 are decided on the test window, after every model is refit on data before it. The verdict cards appear here when the analysis step writes its results.</div></div>
+
+<h2 id="data">Data and protocol</h2>
+<p>Amazon Reviews 2023, Video_Games: <span data-n="video_games/manifest.json:events.rows" data-fmt="int">…</span> review events, <span data-n="video_games/manifest.json:users.rows" data-fmt="int">…</span> users and <span data-n="video_games/manifest.json:items.rows" data-fmt="int">…</span> items. Each review counts as an implicit positive. The raw reviews are not republished; only models, metrics and a small demo slice are.</p>
+<ul>
+<li><strong>Global time split.</strong> Train before 2022-03-01, validation from 2022-03-01, test from 2022-09-01, holdout from 2023-03-01 to 2023-09-01. The window length was chosen by a rule committed before the data was read. Model selection uses validation only; the holdout is scored once.</li>
+<li><strong>No future information.</strong> The k-core filter runs on the training window only. Item fields crawled after the events (ratings, price, sales rank) are banned from the features, and a test fails if one reaches them.</li>
+<li><strong>Full-catalogue ranking.</strong> Every metric ranks the true item against the whole catalogue that existed at the event's time, minus items the user already has. No sampled negatives, which can reorder models.</li>
+<li><strong>Unit and slices.</strong> Each evaluable event uses the user's full earlier history. Scores are averaged per user, then over users, and the bootstrap resamples users. Cold-item events are those whose target had no events before the model's training cutoff; light and heavy users are split by history length.</li>
+<li><strong>Known data problem.</strong> Monthly volume falls steeply in the last months of the holdout, which looks like an incomplete crawl. The split was kept as pre-committed and a sensitivity check scores the first two holdout months alone.</li>
+</ul>
+<p>Validation window: <span data-n="video_games/ranker/summary_two_stage.json:slices.all.events" data-fmt="int">…</span> evaluable events from <span data-n="video_games/ranker/summary_two_stage.json:slices.all.users" data-fmt="int">…</span> users, of which <span data-n="video_games/ranker/summary_two_stage.json:slices.cold.events" data-fmt="int">…</span> are on cold items.</p>
+<details><summary>Leakage checks from the data pipeline</summary><div id="checks"></div></details>
+
+<h2 id="systems">Systems</h2>
+<ul>
+<li><strong>Baselines:</strong> popularity, co-visitation and BPR matrix factorisation, each tuned on validation until the best setting left the edge of its grid.</li>
+<li><strong>SASRec</strong> with a full softmax, tuned on validation, three seeds.</li>
+<li><strong>Two-tower retrieval:</strong> an item tower over an ID vector and a frozen text embedding, a user tower that attention-pools the recent history, a sampled softmax with logQ correction, and ID dropout so items without history are represented by text alone.</li>
+<li><strong>DCN-v2 ranker</strong> over the 200 retrieved candidates, using retrieval, popularity, co-visitation, content and user features, then isotonic calibration.</li>
+<li><strong>TIGER</strong> (semantic IDs from an RQ-VAE, constrained decoding), pending below.</li>
+</ul>
+<p>Neural models are trained with three seeds; per-user scores are averaged over seeds before any comparison.</p>
+
+<h2 id="results">Results on the validation window</h2>
+<div id="chart-main"></div>
+<div id="table-main"></div>
+<p>The two-stage system leads: NDCG@10 <span data-n="video_games/ranker/summary_two_stage.json:slices.all.metrics.ndcg@10.mean" data-fmt="f4">…</span> against <span data-n="video_games/sasrec/summary_sasrec.json:slices.all.metrics.ndcg@10.mean" data-fmt="f4">…</span> for SASRec, a paired difference of <span data-n="video_games/comparisons/two_stage-sasrec_val.json:differences.all.ndcg@10.diff" data-fmt="f4">…</span> (95% interval <span data-n="video_games/comparisons/two_stage-sasrec_val.json:differences.all.ndcg@10.lo" data-fmt="f4">…</span> to <span data-n="video_games/comparisons/two_stage-sasrec_val.json:differences.all.ndcg@10.hi" data-fmt="f4">…</span>). Three qualifications. First, this is validation, the window used to pick settings; the test window decides Q1. Second, the ranker sees only the 200 candidates the retriever returns, so any target outside them is a miss. Third, the ablations below show where the gain comes from: mostly popularity and co-visitation signals recombined, not the retriever's score.</p>
+<div id="chart-q1"></div>
+<h3>Slices</h3>
+<div id="chart-slices"></div>
+<p>Popularity, co-visitation, BPR and SASRec cannot recommend an item they never saw, so their cold-item recall is zero by construction; SASRec is compared on all events and the user slices, with no claim about cold start. The two-tower and two-stage systems do score unseen items, but cold-item recall is still very low in absolute terms.</p>
+<h3>Catalogue coverage</h3>
+<p>Coverage@10, the share of the catalogue that ever appears in a top-10, is in the table above. Popularity covers <span data-n="video_games/val/summary_popularity.json:coverage@10" data-fmt="pct2">…</span> of the catalogue, SASRec <span data-n="video_games/sasrec/summary_sasrec.json:coverage@10" data-fmt="pct1">…</span>, the two-stage system <span data-n="video_games/ranker/summary_two_stage.json:coverage@10" data-fmt="pct2">…</span>.</p>
+<div data-slot="test_results"><div class="pending"><strong>Test summaries.</strong> Refit models are scored on the test window. Their summaries appear in the explorer and below as soon as the files exist.</div></div>
+<div data-slot="holdout_results"><div class="pending"><strong>Holdout.</strong> The holdout is scored once, after the lock file records the code and every setting.</div></div>
+
+<h2 id="ablations">Ablations</h2>
+<h3>Two-tower</h3>
+<div id="a-tt1"></div><div id="a-tt2"></div><div id="a-tt3"></div>
+<h3>Ranker</h3>
+<div id="a-rk1"></div><div id="a-rk2"></div>
+<p>Removing the retrieval-score features changes nothing within the interval: the ranker gets its gain from combining other signals over the retrieved candidates, not from the retriever's own score. That is why the candidate set matters, and why a multi-source system (two-tower, SASRec, co-visitation and popularity candidates) is the next experiment.</p>
+
+<h2 id="calibration">Calibration</h2>
+<p>A ranker trained on one positive against many sampled negatives over-predicts. The figure shows the reliability curve before and after isotonic calibration, fitted on validation, for each of three seeds. Bins hold equal numbers of predictions because positives are extremely rare.</p>
+<div id="chart-cal"></div>
+<div id="table-cal"></div>
+<p>Calibration is checked here on the data it was fitted on, so the after-calibration numbers are optimistic; the test window gives the clean check.</p>
+
+<h2 id="serving">Serving and latency</h2>
+<div id="chart-ann"></div>
+<p id="ann-note" class="why"></p>
+<div data-slot="serving_latency"><div class="pending"><strong>Serving latency.</strong> p50, p95 and p99 against requests per second, per-stage times and Torch against ONNX Runtime come from the load test that runs on a Kubernetes (kind) cluster in CI. Latency numbers name the runner hardware.</div></div>
+<p>The <a href="demo.html">demo</a> runs the same user tower and ranker in your browser with ONNX Runtime Web. Its timings are your device's, not a server benchmark.</p>
+
+<h2 id="ab">A/B replay</h2>
+<p>An offline replay on logged data, not an online experiment: control is SASRec, treatment is the two-stage system, users are assigned by a hash, and the holdout is scored once. It reports the minimum detectable effect, a sample-ratio check, A/A re-splits, CUPED variance reduction and a daily-peeking simulation.</p>
+<div data-slot="ab_replay"><div class="pending"><strong>A/B replay.</strong> Computed on the holdout window after the lock file is written.</div></div>
+
+<h2 id="drift">Drift and staleness</h2>
+<p>Drift is judged by effect size (the K-S statistic and the population stability index), not by p-values alone, which flag everything at this sample size. A staleness curve shows NDCG@10 by months since training.</p>
+<div data-slot="drift"><div class="pending"><strong>Drift, staleness and failure slices.</strong> Computed from the test window by the analysis step.</div></div>
+
+<h2 id="more">Generative retrieval, LLM reranker, scale track</h2>
+<div data-slot="tiger"><div class="pending"><strong>TIGER and semantic IDs.</strong> Q2 compares TIGER with two-tower on cold items, overall and by slice, with seed spread.</div></div>
+<div data-slot="llm_reranker"><div class="pending"><strong>LLM reranker.</strong> A small open model reorders the same 200 candidates as DCN-v2 for a fixed sample of users; quality, validity rate, latency and cost are compared. The model may know Amazon products from pretraining.</div></div>
+<div data-slot="scale_track"><div class="pending"><strong>Scale track (Electronics).</strong> The same protocol on a much larger catalogue: retrieval and ranking metrics, index trade-offs and serving latency.</div></div>
+
+<h2 id="failed">What failed</h2>
+<ul>
+<li><strong>The first baseline grids were too narrow.</strong> Every winner sat at a grid edge. Widening the grids raised the baselines noticeably, which would otherwise have made the later models look better than they are.</li>
+<li><strong>The first two-tower run stopped because of the epoch cap, not because it converged.</strong> It was rerun with more epochs and a moved grid; the first run stays in the git history.</li>
+<li><strong>The retrieval score is not what makes the ranker work.</strong> Dropping it changed nothing. Only a minority of targets are inside the 200 candidates, which caps what any ranker over them can reach (see the calibration table).</li>
+<li><strong>Cold-start is weak.</strong> Cold-item recall is tiny for every system that can score unseen items at all.</li>
+<li><strong>Coverage is low.</strong> The two-stage system recommends a small slice of the catalogue.</li>
+<li><strong>Part of the holdout looks like an incomplete crawl.</strong> It was kept, disclosed and given its own sensitivity check rather than changing a rule after seeing the data.</li>
+</ul>
+
+<h2 id="decisions">Decisions</h2>
+<p>Each decision lists the options, the choice, why, and what would change it, in <a href="https://github.com/hrushh22/nextplay/blob/main/decisions.md">decisions.md</a>. In short: Video_Games as the main dataset; k-core on the training window only; full-catalogue ranking; the split kept as pre-committed despite the thin final months; only date keys read from product details; baselines tuned until they left the grid edge; the ranker trained on the 183 days before its cutoff with an older retriever, so its retrieval scores look like serving-time ones; SASRec tuned in three rounds before being used as the bar to beat.</p>
+
+<h2>Data, licence and credits</h2>
+<p>Amazon Reviews 2023 (Hou et al., 2024) has no stated licence; no review text, ratings, user ids or images are published here. The demo bundle holds item ids, titles and model-derived vectors only. See <a href="https://github.com/hrushh22/nextplay/blob/main/THIRD_PARTY.md">THIRD_PARTY.md</a>.</p>
+</main>
+<footer>Code and results: <a href="https://github.com/hrushh22/nextplay">github.com/hrushh22/nextplay</a></footer>
+<script src="js/common.js"></script>
+<script src="js/charts.js"></script>
+<script src="js/report.js"></script>
+</body>
+</html>

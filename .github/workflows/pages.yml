@@ -1,0 +1,44 @@
+name: Pages
+# The report, results explorer and in-browser demo (site/). GitHub Pages on a private repository needs a paid plan;
+# the repository goes public at the end, and this workflow then publishes without changes.
+on:
+  push:
+    branches: [main]
+    paths: [site/**, results/**, scripts/build_site.py, .github/workflows/pages.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Copy results and check that every number has a source
+        run: python3 scripts/build_site.py
+      - name: Vendor onnxruntime-web (pinned version, tarball integrity checked)
+        run: python3 scripts/build_site.py --vendor-ort
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: site
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

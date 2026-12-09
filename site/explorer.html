@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>nextplay: results explorer</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<header class="top"><nav aria-label="Main">
+<a class="brand" href="index.html">nextplay</a>
+<a href="index.html">Report</a><a href="explorer.html" aria-current="page">Explorer</a><a href="demo.html">Demo</a>
+<button id="theme" type="button" aria-label="Switch between light and dark theme">Theme</button>
+</nav></header>
+<main class="wide">
+<h1>Results explorer</h1>
+<p class="lede">Every system, window, slice and metric in the result files, with 95% bootstrap intervals, and the paired differences between systems. Click a column header to sort. Windows other than validation appear here when their result files are added.</p>
+<div class="controls" role="group" aria-label="Filters">
+<label>Window <select id="f-window"></select></label>
+<label>Slice <select id="f-slice"></select></label>
+<label>Metric <select id="f-metric"></select></label>
+<label>Search <input type="search" id="f-text" placeholder="system or folder"></label>
+</div>
+<h2>Metrics</h2>
+<p id="count-metrics" class="why"></p>
+<div id="t-metrics"></div>
+<h2>Paired differences</h2>
+<p class="why">Difference in the per-user mean, first system minus second, with a 95% interval from a paired bootstrap over users. The p-value is two-sided and not corrected for the number of rows shown.</p>
+<p id="count-diffs" class="why"></p>
+<div id="t-diffs"></div>
+</main>
+<footer>Source files: the JSON under results/ in the repository.</footer>
+<script src="js/common.js"></script>
+<script src="js/explorer.js"></script>
+</body>
+</html>

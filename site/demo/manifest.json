@@ -1,0 +1,132 @@
+{
+ "format": 1,
+ "synthetic": true,
+ "label": "SYNTHETIC: random weights and made-up titles; the recommendations mean nothing.",
+ "items": 3000,
+ "dim": 64,
+ "hidden": 128,
+ "history": 20,
+ "text_dim": 32,
+ "neighbours": 20,
+ "candidates": 200,
+ "now_ms": 1700000000000,
+ "feature_names": [
+  "score",
+  "log_rank",
+  "log_count",
+  "log_count_30d",
+  "log_count_7d",
+  "log_age_days",
+  "unseen",
+  "covis_recent",
+  "covis_newest",
+  "text_newest",
+  "text_history",
+  "store_newest",
+  "store_share",
+  "category_newest",
+  "log_history",
+  "log_days_since"
+ ],
+ "groups": {
+  "retrieval": [
+   "score",
+   "log_rank"
+  ],
+  "popularity": [
+   "log_count",
+   "log_count_30d",
+   "log_count_7d",
+   "log_age_days",
+   "unseen"
+  ],
+  "covisitation": [
+   "covis_recent",
+   "covis_newest"
+  ],
+  "content": [
+   "text_newest",
+   "text_history",
+   "store_newest",
+   "store_share",
+   "category_newest"
+  ],
+  "user": [
+   "log_history",
+   "log_days_since"
+  ]
+ },
+ "stats": [
+  "log_count",
+  "log_count_30d",
+  "log_count_7d",
+  "log_age_days"
+ ],
+ "calibrator": {
+  "x": [
+   0.0,
+   1.0
+  ],
+  "y": [
+   0.0,
+   1.0
+  ]
+ },
+ "files": {
+  "vectors.f16": {
+   "dtype": "<f2",
+   "shape": [
+    3000,
+    64
+   ]
+  },
+  "hist.f16": {
+   "dtype": "<f2",
+   "shape": [
+    3000,
+    128
+   ]
+  },
+  "stats.f16": {
+   "dtype": "<f2",
+   "shape": [
+    3000,
+    4
+   ]
+  },
+  "text.f16": {
+   "dtype": "<f2",
+   "shape": [
+    3000,
+    32
+   ]
+  },
+  "codes.i32": {
+   "dtype": "<i4",
+   "shape": [
+    3000,
+    2
+   ]
+  },
+  "covis_idx.u16": {
+   "dtype": "<u2",
+   "shape": [
+    3000,
+    20
+   ]
+  },
+  "covis_val.f16": {
+   "dtype": "<f2",
+   "shape": [
+    3000,
+    20
+   ]
+  }
+ },
+ "approximations": [
+  "Only the 3000 most popular of 3000 items are in the demo; retrieval searches only these.",
+  "The time since the user's last event is fixed at zero and item ages are measured at the bundle's date.",
+  "Vectors and per-item inputs are stored as float16.",
+  "Co-visitation uses each item's 20 strongest neighbours inside the demo list."
+ ]
+}
