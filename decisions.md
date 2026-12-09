@@ -67,3 +67,12 @@ Each entry: options considered, choice, why, and what would change it.
 - **First round:** embedding size {64, 128} and dropout {0.2, 0.5}. The winner (64, 0.2) was the smallest of both.
 - **Second round:** one change at a time from the best so far: dropout 0.1, a 730-day and a 365-day training period,
   size 32. Chosen by validation NDCG@10, like the first.
+
+## 9. Two-tower training length and grid
+- **What happened:** in the first two-tower run nearly every training run peaked in its last or second-to-last epoch
+  of the 10 allowed, so the cap, not early stopping, ended training. Of its grid, temperature 0.1 and a 730-day
+  period won against 0.05 and all history.
+- **Choice:** rerun with up to 30 epochs (patience 3) and a grid moved past those edges: temperature {0.1, 0.2},
+  period {365, 730} days. Everything else, including the ID-dropout rule, is unchanged. Validation only; test and
+  holdout are untouched.
+- **First run:** kept in the git history (commit 91bfbad): NDCG@10 0.0203, Recall@100 0.1531.

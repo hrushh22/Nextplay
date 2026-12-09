@@ -48,8 +48,8 @@ class Config:
     batch: int = 1024
     lr: float = 1e-3
     weight_decay: float = 1e-6
-    max_epochs: int = 10
-    patience: int = 2
+    max_epochs: int = 30
+    patience: int = 3
     seed: int = 0
 
     def to_json(self) -> dict[str, Any]:

@@ -100,7 +100,7 @@ def run(
         (out / "tuning_twotower.json").write_text(json.dumps(tuning, indent=1) + "\n", encoding="utf-8")
         return values
 
-    options = [replace(base, temperature=t, train_days=d) for t in (0.05, 0.1) for d in (base.train_days, None)]
+    options = [replace(base, temperature=t, train_days=d) for t in (0.1, 0.2) for d in (365, base.train_days)]
     best = max(options, key=lambda c: note("temperature_and_period", c)[0])
     rates = {r: note("id_dropout", replace(best, id_dropout=r))[1:] for r in DROPOUT_RATES}
     chosen = replace(best, id_dropout=pick_dropout(rates))
