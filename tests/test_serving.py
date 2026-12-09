@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import numpy as np
 import pytest
 from test_eval import make_data
@@ -58,3 +60,29 @@ def test_serving_never_shows_history_or_unavailable_items() -> None:
     hits = engine.recommend(history.tolist(), now)
     assert hits and not {h.item for h in hits} & set(history.tolist())
     assert all(table.available_at[h.item] <= now for h in hits)
+
+
+def test_service_roundtrip(tmp_path: Path) -> None:
+    from fakeredis import FakeRedis
+    from fastapi.testclient import TestClient
+
+    from nextplay.serving import artifacts
+    from nextplay.serving.app import create_app
+    from nextplay.serving.store import MemoryLog, RedisStore
+
+    artifacts.synthetic(tmp_path, items=500, text_dim=8, neighbours=5, dim=16)
+    engine = artifacts.load(tmp_path)
+    log = MemoryLog()
+    client = TestClient(create_app(engine, RedisStore(FakeRedis()), log))
+    assert client.get("/health").json()["items"] == 500
+    cold = client.get("/recommend", params={"user": "u1", "k": 5}).json()
+    assert cold["source"] == "popular" and len(cold["items"]) == 5
+    for item in (3, 7, 11):
+        assert client.post("/events", json={"user": "u1", "item": item}).json() == {"stored": True}
+    warm = client.get("/recommend", params={"user": "u1", "k": 5}).json()
+    assert warm["source"] == "two_stage" and len(warm["items"]) == 5
+    assert not {3, 7, 11} & {h["item"] for h in warm["items"]}
+    assert set(warm["timings"]) == {"retrieve_ms", "rank_ms"} and log.count() == 3
+    stateless = client.post("/recommend", json={"history": [3, 7, 11], "k": 5}).json()
+    assert [h["item"] for h in stateless["items"]] == [h["item"] for h in warm["items"]]
+    assert client.post("/recommend", json={"history": []}).status_code == 422

@@ -102,14 +102,29 @@ class Engine:
     def recommend(self, history: Sequence[int], now: int, previous: int | None = None, k: int = 10) -> list[Hit]:
         """`history`: the user's earlier items, oldest first (at least one). `now`: request time in ms.
         `previous`: time of the user's latest event in ms (defaults to `now`)."""
+        return self.recommend_timed(history, now, previous, k)[0]
+
+    def recommend_timed(
+        self, history: Sequence[int], now: int, previous: int | None = None, k: int = 10
+    ) -> tuple[list[Hit], dict[str, float]]:
+        """Like `recommend`, plus milliseconds spent in each stage."""
         past = np.asarray(history, dtype=np.int64)
+        t0 = time.perf_counter()
         items, scores = self.retrieve(past, now)
+        t1 = time.perf_counter()
         if len(items) == 0:
-            return []
+            return [], {"retrieve_ms": (t1 - t0) * 1000, "rank_ms": 0.0}
         logits = self.rank(past, now, now if previous is None else previous, items, scores)
         order = np.argsort(-logits, kind="stable")[:k]
         probability = self.calibrator(dcn.sigmoid(logits[order]))
-        return [Hit(int(items[i]), float(logits[i]), float(p)) for i, p in zip(order, probability, strict=True)]
+        hits = [Hit(int(items[i]), float(logits[i]), float(p)) for i, p in zip(order, probability, strict=True)]
+        return hits, {"retrieve_ms": (t1 - t0) * 1000, "rank_ms": (time.perf_counter() - t1) * 1000}
+
+    def popular(self, now: int, k: int = 10) -> list[Hit]:
+        """For a user with no history: the most popular items of the last 30 days that exist at `now`."""
+        counts = np.where(self.table.available_at <= now, self.table.count_30d, -1.0)
+        top = np.argsort(-counts, kind="stable")[:k]
+        return [Hit(int(i), float(counts[i]), 0.0) for i in top]
 
 
 def save_calibrator(path: Path, calibrator: dcn.Calibrator) -> None:
@@ -119,9 +134,3 @@ def save_calibrator(path: Path, calibrator: dcn.Calibrator) -> None:
 def load_calibrator(path: Path) -> dcn.Calibrator:
     with np.load(path) as f:
         return dcn.Calibrator(f["x"], f["y"])
-
-
-def timed(engine: Engine, history: Sequence[int], now: int) -> tuple[list[Hit], float]:
-    started = time.perf_counter()
-    hits = engine.recommend(history, now)
-    return hits, (time.perf_counter() - started) * 1000
