@@ -95,56 +95,67 @@ def retrieve(model: twotower.TwoTower, es: EvalSet, n: int, chunk: int = 512) ->
     return items, scores
 
 
+def event_block(
+    table: ItemTable, history: Ints, now: int, previous: int, items: NDArray[np.int64], scores: Floats
+) -> Floats:
+    """Every feature except the two co-visitation ones, for one user's candidates: (candidates, len(NAMES)).
+    `history` is the user's earlier items, oldest first; `previous` is the time of their latest event."""
+    column = {name: i for i, name in enumerate(NAMES)}
+    n = len(items)
+    x = np.zeros((n, len(NAMES)), np.float32)
+    x[:, column["score"]] = np.where(np.isfinite(scores), scores, -1.0)
+    x[:, column["log_rank"]] = np.log1p(np.arange(n, dtype=np.float32))
+    x[:, column["log_count"]] = np.log1p(table.count[items])
+    x[:, column["log_count_30d"]] = np.log1p(table.count_30d[items])
+    x[:, column["log_count_7d"]] = np.log1p(table.count_7d[items])
+    x[:, column["unseen"]] = table.count[items] == 0
+    x[:, column["log_age_days"]] = np.log1p(np.maximum(now - table.available_at[items], 0) / DAY_MS)
+    last, recent = history[-1], history[-20:]
+    mean = table.text[recent].mean(axis=0)
+    mean /= max(float(np.linalg.norm(mean)), 1e-12)
+    vectors = table.text[items]
+    x[:, column["text_newest"]] = vectors @ table.text[last]
+    x[:, column["text_history"]] = vectors @ mean
+    store = table.store[items]
+    x[:, column["store_newest"]] = (store == table.store[last]) & (store >= 0)
+    x[:, column["store_share"]] = ((store[:, None] == table.store[recent][None, :]) & (store[:, None] >= 0)).mean(
+        axis=1
+    )
+    category = table.category[items]
+    x[:, column["category_newest"]] = (category == table.category[last]) & (category >= 0)
+    x[:, column["log_history"]] = np.log1p(len(history))
+    x[:, column["log_days_since"]] = np.log1p(max(now - previous, 0) / DAY_MS)
+    return x
+
+
+def covisitation(table: ItemTable, histories: list[Ints], items: NDArray[np.int64]) -> Floats:
+    """The two co-visitation features for a batch of users: (users, candidates, 2), recent-weighted and newest-only."""
+    n = items.shape[1]
+    out = np.zeros((len(histories), n, 2), np.float32)
+    rows = np.concatenate([np.full(min(len(h), 5), r) for r, h in enumerate(histories)])
+    cols = np.concatenate([h[-5:] for h in histories])
+    recent = np.concatenate([0.8 ** np.arange(min(len(h), 5) - 1, -1, -1) for h in histories])
+    newest = np.concatenate([(np.arange(min(len(h), 5)) == min(len(h), 5) - 1).astype(np.float64) for h in histories])
+    pick = (np.repeat(np.arange(len(histories)), n), items.ravel())
+    for k, weights in enumerate((recent, newest)):
+        h = sparse.csr_matrix((weights, (rows, cols)), shape=(len(histories), table.similar.shape[0]))
+        out[..., k] = np.asarray((h @ table.similar).tocsr()[pick]).reshape(len(histories), n)
+    return out
+
+
 def build(es: EvalSet, table: ItemTable, candidates: NDArray[np.int32], scores: Floats, chunk: int = 512) -> Floats:
     """Features of shape (events, candidates, len(NAMES))."""
     data = es.data
     events, n = candidates.shape
     out = np.zeros((events, n, len(NAMES)), np.float32)
-    column = {name: i for i, name in enumerate(NAMES)}
-    rank = np.log1p(np.arange(n, dtype=np.float32))
+    covis_columns = [NAMES.index("covis_recent"), NAMES.index("covis_newest")]
     for start in range(0, events, chunk):
-        index = np.arange(start, min(start + chunk, events))
-        c = candidates[index].astype(np.int64)
-        x = out[index]  # a copy, written back below
-        x[..., column["score"]] = np.where(np.isfinite(scores[index]), scores[index], -1.0)
-        x[..., column["log_rank"]] = rank
-        x[..., column["log_count"]] = np.log1p(table.count[c])
-        x[..., column["log_count_30d"]] = np.log1p(table.count_30d[c])
-        x[..., column["log_count_7d"]] = np.log1p(table.count_7d[c])
-        x[..., column["unseen"]] = table.count[c] == 0
-        hist_rows, hist_items, newest_weight, recent_weight = [], [], [], []
+        index = list(range(start, min(start + chunk, events)))
+        items = candidates[index].astype(np.int64)
+        histories = [es.history(i) for i in index]
         for r, i in enumerate(index):
             row = es.rows[i]
-            history = es.history(int(i))
-            last = history[-1]
-            now = data.ts[row]
-            age = np.maximum(now - table.available_at[c[r]], 0) / DAY_MS
-            x[r, :, column["log_age_days"]] = np.log1p(age)
-            recent = history[-20:]
-            mean = table.text[recent].mean(axis=0)
-            mean /= max(float(np.linalg.norm(mean)), 1e-12)
-            vectors = table.text[c[r]]
-            x[r, :, column["text_newest"]] = vectors @ table.text[last]
-            x[r, :, column["text_history"]] = vectors @ mean
-            store = table.store[c[r]]
-            x[r, :, column["store_newest"]] = (store == table.store[last]) & (store >= 0)
-            seen = table.store[recent]
-            x[r, :, column["store_share"]] = ((store[:, None] == seen[None, :]) & (store[:, None] >= 0)).mean(axis=1)
-            category = table.category[c[r]]
-            x[r, :, column["category_newest"]] = (category == table.category[last]) & (category >= 0)
-            x[r, :, column["log_history"]] = np.log1p(len(history))
-            previous = data.ts[data.user_start[data.user[row]] + data.prior[row] - 1]
-            x[r, :, column["log_days_since"]] = np.log1p(max(now - previous, 0) / DAY_MS)
-            tail = history[-5:]
-            hist_rows.append(np.full(len(tail), r))
-            hist_items.append(tail)
-            recent_weight.append(0.8 ** np.arange(len(tail) - 1, -1, -1))
-            newest_weight.append((np.arange(len(tail)) == len(tail) - 1).astype(np.float64))
-        rows_, cols_ = np.concatenate(hist_rows), np.concatenate(hist_items)
-        pick = (np.repeat(np.arange(len(index)), n), c.ravel())
-        for name, weights in (("covis_recent", recent_weight), ("covis_newest", newest_weight)):
-            h = sparse.csr_matrix((np.concatenate(weights), (rows_, cols_)), shape=(len(index), data.n_items))
-            product = (h @ table.similar).tocsr()
-            x[..., column[name]] = np.asarray(product[pick]).reshape(len(index), n)
-        out[index] = x
+            previous = int(data.ts[data.user_start[data.user[row]] + data.prior[row] - 1])
+            out[i] = event_block(table, histories[r], int(data.ts[row]), previous, items[r], scores[i])
+        out[np.ix_(index, np.arange(n), covis_columns)] = covisitation(table, histories, items)
     return out

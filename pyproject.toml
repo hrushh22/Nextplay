@@ -15,6 +15,14 @@ bpr = ["implicit==0.7.*", "threadpoolctl"]
 tracking = ["mlflow-skinny", "sqlalchemy", "alembic"]
 torch = ["torch==2.*"]
 ann = ["faiss-cpu==1.*"]
+serve = [
+    "fakeredis>=2.41.0",
+    "fastapi>=0.165.2",
+    "httpx>=0.29.0",
+    "psycopg[binary]>=3.3.10",
+    "redis>=8.2.0",
+    "uvicorn>=0.56.0",
+]
 
 [build-system]
 requires = ["hatchling"]

@@ -71,6 +71,20 @@ def histories(data: Data, rows: Ints, length: int) -> tuple[Ints, Ints, Ints, In
     return items, np.repeat(np.arange(len(rows)), counts), position, ends - 1
 
 
+def pack(lists: Sequence[Ints], length: int) -> tuple[Ints, Ints, Ints, Ints]:
+    """Like `histories`, for plain lists of items (oldest first), as used when serving."""
+    tails = [np.asarray(h[-length:], dtype=np.int64) for h in lists]
+    assert all(len(t) >= 1 for t in tails), "every user needs a history"
+    counts = np.array([len(t) for t in tails])
+    ends = np.cumsum(counts)
+    return (
+        np.concatenate(tails),
+        np.repeat(np.arange(len(tails)), counts),
+        np.concatenate([np.arange(c - 1, -1, -1) for c in counts]),
+        ends - 1,
+    )
+
+
 def vocabulary(data: Data, cutoff: int, min_count: int) -> Ints:
     """ID index per item: 1..V for items with at least `min_count` events before the cutoff, 0 (UNK) otherwise."""
     counts = np.bincount(data.item[data.ts < cutoff], minlength=data.n_items)
@@ -123,8 +137,15 @@ class TwoTower(nn.Module):  # type: ignore[misc,unused-ignore]
 
     @torch.no_grad()  # type: ignore[untyped-decorator]
     def users(self, data: Data, rows: Ints) -> Tensor:
-        items, segment, position, newest = (torch.from_numpy(a) for a in histories(data, rows, self.cfg.history))
-        return self.user_vectors(self.item_input(items, False), segment, position, newest, len(rows))
+        return self.encode(histories(data, rows, self.cfg.history), len(rows))
+
+    @torch.no_grad()  # type: ignore[untyped-decorator]
+    def users_from(self, lists: Sequence[Ints]) -> Tensor:
+        return self.encode(pack(lists, self.cfg.history), len(lists))
+
+    def encode(self, packed: tuple[Ints, Ints, Ints, Ints], n: int) -> Tensor:
+        items, segment, position, newest = (torch.from_numpy(a) for a in packed)
+        return self.user_vectors(self.item_input(items, False), segment, position, newest, n)
 
 
 def candidate_log_q(data: Data, targets: Ints, available: NDArray[np.bool_], batch: int, uniform: int) -> Tensor:
