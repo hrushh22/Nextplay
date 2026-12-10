@@ -1,0 +1,14 @@
+{
+ "weights": {
+  "tower": "twotower_s0.pt",
+  "ranker": "dcn_s0.pt",
+  "window": "validation (window 1)"
+ },
+ "calibrator": "refit on held-out users (id % 10 == 1) of the ranker's events, base two-tower seed 0",
+ "items_total": 137260,
+ "items_in_demo": 20000,
+ "demo_bytes": 13796587,
+ "calibrator_points": 86,
+ "code_commit": "c69e4eeb7d4a21dfcb7e25d342374755518a9000",
+ "torch": "2.11.0+cpu"
+}

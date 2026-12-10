@@ -1,7 +1,35 @@
 {
+ "note": "Hand-made example histories built from catalogue titles; they are not real users.",
  "examples": [
-  {"name": "Quest fan (made up)", "contains": "Quest", "take": 4},
-  {"name": "Racer fan (made up)", "contains": "Racer", "take": 4},
-  {"name": "Puzzle fan (made up)", "contains": "Puzzle", "take": 4}
+  {
+   "name": "Nintendo adventure fan (hand-made)",
+   "titles": [
+    "The Legend of Zelda: Ocarina of Time 3D",
+    "The Legend of Zelda: A Link Between Worlds 3D",
+    "The Legend of Zelda: Majora's Mask 3D",
+    "The Legend of Zelda: Breath of the Wild - Wii U",
+    "Super Mario Odyssey - Nintendo Switch"
+   ]
+  },
+  {
+   "name": "Shooter fan (hand-made)",
+   "titles": [
+    "Call of Duty Ghosts - PS3 [Digital Code]",
+    "Call of Duty: Infinite Warfare - PS4 Legacy Edition",
+    "Call of Duty: Modern Warfare 3 - Xbox 360",
+    "Halo 4 - Xbox 360 (Standard Game)",
+    "Halo: The Master Chief Collection"
+   ]
+  },
+  {
+   "name": "RPG fan (hand-made)",
+   "titles": [
+    "Fallout 4 - Xbox One",
+    "Fallout: New Vegas - Xbox 360 Ultimate Edition",
+    "Mass Effect Andromeda Deluxe - Xbox One",
+    "Mass Effect 3 Digital Deluxe Version [Download]",
+    "The Witcher 3: Wild Hunt - Xbox One"
+   ]
+  }
  ]
 }
