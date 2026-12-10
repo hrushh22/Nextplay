@@ -95,7 +95,7 @@ def main() -> None:
         for need in step["needs"]:
             if need not in NO_RANKS and not need.startswith("scale-"):
                 shutil.copytree(tree / "results" / category / job.STEPS[need]["folder"], others / need)
-        cmd = ["nice", "-n", "10", sys.executable, "-m", step["module"], "--out", str(out)]
+        cmd = [sys.executable, "-m", step["module"], "--out", str(out)]  # not niced: macOS slows background work a lot
         if scale:
             sub = step["args"][0]
             cmd += [*step["args"], *scale_flags(sub, data, out, others / "baselines")]
