@@ -112,5 +112,7 @@ Each entry: options considered, choice, why, and what would change it.
 - **TIGER tuning cap:** the Kaggle job capped tuning at 2 hours so that the larger TIGER option could be skipped
   to protect the GPU quota. The Mac has no quota, so the cap is lifted (`--tuning-hours 99`) and both
   pre-registered options are trained; this is the full search the pre-registration describes.
-- **Cost:** results are not bit-identical across hardware. Seeds already measure run-to-run spread, and every
-  system's test and holdout refits run on the same device as its validation run.
+- **Cost:** results are not bit-identical across hardware. TIGER's validation and test runs are both on the Mac.
+  SASRec was tuned on Kaggle; its refits reuse the validation settings and epoch counts, so a different device
+  changes only floating-point noise, which the three seeds already measure. Each results folder says which
+  device produced it.
