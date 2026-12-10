@@ -76,12 +76,16 @@ def encode_parallel(
     batch: int,
     sink: Callable[[Ints, Floats32], None],
     log_every: int = 200,
+    have: NDArray[np.bool_] | None = None,
 ) -> None:
     """Encode `texts` with one thread per encoder (one per GPU). Texts are batched by length; each batch's vectors go to
-    `sink(row numbers, vectors)` as soon as they exist, so nothing but the sink's own storage grows."""
+    `sink(row numbers, vectors)` as soon as they exist, so nothing but the sink's own storage grows. Batches whose rows
+    are all marked in `have` (a stopped run's finished vectors) are skipped."""
     order = np.argsort([len(t) for t in texts], kind="stable")
     starts = list(range(0, len(order), batch))
-    started, done, lock = time.time(), [0], threading.Lock()
+    todo = [b for b, s in enumerate(starts) if have is None or not have[order[s : s + batch]].all()]
+    skipped = len(starts) - len(todo)
+    started, done, lock = time.time(), [skipped], threading.Lock()
 
     def work(encode: Callable[[list[str]], Floats32], mine: list[int]) -> None:
         for b in mine:
@@ -89,12 +93,13 @@ def encode_parallel(
             sink(index, encode([texts[i] for i in index]))
             with lock:
                 done[0] += 1
-                if done[0] % log_every == 1:
+                if (done[0] - skipped) % log_every == 1:
                     print(f"{done[0] * batch:,}/{len(texts):,} in {time.time() - started:.0f}s", flush=True)
 
     with ThreadPoolExecutor(len(encoders)) as pool:
         futures = [
-            pool.submit(work, e, mine) for e, mine in zip(encoders, deal(len(starts), len(encoders)), strict=True)
+            pool.submit(work, e, [todo[i] for i in mine])
+            for e, mine in zip(encoders, deal(len(todo), len(encoders)), strict=True)
         ]
         for f in futures:
             f.result()
@@ -113,8 +118,21 @@ def gpu_encoders(devices: Sequence[str]) -> tuple[list[Callable[[list[str]], Flo
         dtype = torch.float16 if device.startswith("cuda") else torch.float32
         model = AutoModel.from_pretrained(MODEL, revision=REVISION).to(device=device, dtype=dtype).eval()
 
+        # Apple's GPU builds a graph per input shape and holds the memory: use a few lengths and release the cache
+        multiple, calls = 64 if device == "mps" else None, [0]
+
         def encode(texts: list[str]) -> Floats32:
-            inputs = tokenizer(texts, padding=True, truncation=True, max_length=MAX_TOKENS, return_tensors="pt")
+            calls[0] += 1
+            if multiple and calls[0] % 100 == 0:
+                torch.mps.empty_cache()
+            inputs = tokenizer(
+                texts,
+                padding=True,
+                truncation=True,
+                max_length=MAX_TOKENS,
+                pad_to_multiple_of=multiple,
+                return_tensors="pt",
+            )
             with torch.inference_mode():
                 cls = model(**inputs.to(device)).last_hidden_state[:, 0].float()
             return np.asarray(torch.nn.functional.normalize(cls, dim=1).cpu().numpy(), np.float32)
@@ -149,12 +167,18 @@ def run_embed(folder: Path, out: Path, batch: int, devices: list[str] | None = N
     encoders, dim = gpu_encoders(devices)
     out.mkdir(parents=True, exist_ok=True)
     path = out / "item_text.npy"
-    target = np.lib.format.open_memmap(path, mode="w+", dtype=np.float16, shape=(len(texts), dim))
+    have = None
+    if path.exists() and np.load(path, mmap_mode="r").shape == (len(texts), dim):
+        target = np.lib.format.open_memmap(path, mode="r+")
+        have = np.asarray((target != 0).any(axis=1))  # unit vectors, so an all-zero row was never written
+        print(f"resuming: {int(have.sum()):,} vectors already on disk", flush=True)
+    else:
+        target = np.lib.format.open_memmap(path, mode="w+", dtype=np.float16, shape=(len(texts), dim))
 
     def sink(index: Ints, vectors: Floats32) -> None:
         target[index] = vectors.astype(np.float16)
 
-    encode_parallel(texts, encoders, batch, sink)
+    encode_parallel(texts, encoders, batch, sink, have=have)
     target.flush()
     meta = {
         "model": MODEL,
@@ -164,6 +188,7 @@ def run_embed(folder: Path, out: Path, batch: int, devices: list[str] | None = N
         "dtype": "float16 weights and activations on GPU, float32 normalisation, stored float16",
         "devices": devices,
         "batch": batch,
+        "resumed_vectors": 0 if have is None else int(have.sum()),
         "sha256": sha256_of(path),
         "torch": torch.__version__,
         "transformers": transformers.__version__,

@@ -252,3 +252,16 @@ def test_ranker_command_end_to_end(tmp_path: Path) -> None:
     summary = json.loads((out / "summary_two_stage.json").read_text())
     assert summary["ranker_events"] == 150 and summary["n_seeds"] == 1 and "all" in summary["slices"]
     assert "two_stage - twotower" in json.loads((out / "differences_two_stage.json").read_text())
+
+
+def test_encode_parallel_skips_finished_batches() -> None:
+    texts = ["a" * n for n in range(1, 11)]
+    have = np.zeros(10, dtype=bool)
+    have[:4] = True  # the two shortest batches of two are done
+    seen: list[int] = []
+
+    def encode(batch: list[str]) -> np.ndarray:
+        return np.ones((len(batch), 2), np.float32)
+
+    scale.encode_parallel(texts, [encode], 2, lambda index, vectors: seen.extend(index.tolist()), have=have)
+    assert sorted(seen) == list(range(4, 10))
