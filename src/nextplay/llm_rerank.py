@@ -34,7 +34,7 @@ from nextplay.eval.report import compare, summarize, write_ranks
 from nextplay.eval.stats import RESAMPLES
 
 MODEL = "Qwen/Qwen3-4B-Instruct-2507"  # Apache-2.0; 4B parameters is ~8 GB in fp16, so a T4 holds it with KV cache
-REVISION = "main"  # resolved to a commit hash at run time and recorded; pin the hash here once it is known
+REVISION = "cdbee75f17c01a7cc42f958dc650907174af0554"  # model repo commit of 2025-09-17: reruns get the same weights
 PROMPTS = ("zero", "few")
 ORDERS = (1, 2)  # shuffle seeds
 CANDIDATES = 200
