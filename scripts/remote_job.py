@@ -1,28 +1,22 @@
-"""Run GPU steps of nextplay on free remote GPUs (Modal or Lightning AI) instead of Kaggle's shared quota.
+"""Run GPU steps of nextplay on a free Lightning AI Studio instead of Kaggle's shared GPU quota.
 
-    python scripts/remote_job.py modal llm
     python scripts/remote_job.py lightning scale-embed scale-twotower scale-ann scale-ranker
-    python scripts/remote_job.py modal scale-embed scale-twotower scale-ann scale-ranker --dry-run
+    python scripts/remote_job.py lightning scale-embed --dry-run
 
 Same contract as scripts/kaggle_job.py: the code that runs is `src/` at HEAD (a commit; src must be clean), the steps
 come from kaggle_job.STEPS (module, arguments, results folder), and only small result files (*.json,
 ranks_*.parquet) are copied back into results/<category>/<folder>, next to a remote_run.json that records the
 provider, GPU type and count, commit, start time, hours and arguments. Large intermediates (item vectors, model
-weights) stay in the provider's storage between the chained scale steps. Inputs (data tables, baseline ranks, the
-LLM candidates, which hold user histories) are uploaded once to the user's private storage: they are never committed.
+weights) stay on the Studio's disk between the chained scale steps. Inputs (data tables, baseline ranks) go to the
+user's private teamspace Drive: never committed. Modal was dropped: its free credits need a card.
 
 Run it with the client environment, not the project's:
     /Volumes/DevTools/venvs/remote-gpu/bin/python scripts/remote_job.py ...
-Modal credentials are read from secrets/modal.env (git-ignored) into this process's environment only; they are never
-printed or sent to the other provider. Lightning uses its own login (see below), not keys. Every remote call has a
-timeout.
 """
 
 from __future__ import annotations
 
 import argparse
-import contextlib
-import importlib.metadata
 import io
 import json
 import os
@@ -30,7 +24,6 @@ import re
 import subprocess
 import sys
 import tarfile
-import time
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -44,7 +37,6 @@ PINNED = ["polars", "orjson", "numpy", "scipy"]
 RECORD = ["torch", "transformers", "vllm", "numpy", "polars", "faiss-cpu", "scipy"]
 # USD per hour, public list prices as an assumption (the provider's dashboard is the quote)
 PRICES = {"L4": 0.80, "T4": 0.59, "CPU": 0.40}
-GPUS = {"modal": {"L4": "L4", "T4": "T4"}}  # provider -> machine name for a GPU type
 
 SCALE_IN = {
     "data-electronics/split.json": INPUTS / "data-electronics/split.json",
@@ -149,7 +141,7 @@ def module_args(step: str, kaggle_step: dict[str, Any], base: str, out: str, gpu
 
 
 def results_dir(step: str, kaggle_step: dict[str, Any]) -> Path:
-    return ROOT / "results" / STEPS[step]["category"].lower() / kaggle_step["folder"]
+    return Path(ROOT / "results" / STEPS[step]["category"].lower() / kaggle_step["folder"])
 
 
 def select_results(names: list[str]) -> list[str]:
@@ -219,91 +211,6 @@ def read_env_file(path: Path) -> dict[str, str]:
             key, value = line.split("=", 1)
             found[key.removeprefix("export ").strip()] = value.strip().strip("'\"")
     return found
-
-
-# ---- the part that runs on the remote machine (standard library only) ---------------------------------------------
-
-
-def execute(
-    bundle: bytes, args: list[str], commit: str, out: str, hours: float, log: str, python: str | None = None
-) -> dict[str, Any]:
-    """Unpack the code, run `python -m <args>` with a time limit and report. Runs on the remote machine."""
-    import tempfile
-
-    code = Path(tempfile.mkdtemp(prefix="nextplay-"))
-    with tarfile.open(fileobj=io.BytesIO(bundle), mode="r:gz") as tar:
-        tar.extractall(code, filter="data")
-    Path(out).mkdir(parents=True, exist_ok=True)
-    env = dict(os.environ, PYTHONPATH=str(code / "src"), NEXTPLAY_COMMIT=commit, OPENBLAS_NUM_THREADS="1")
-    started = time.time()
-    print(f"nextplay code at {commit}", flush=True)
-    with open(log, "w") as handle:
-        try:
-            proc = subprocess.run(
-                [python or sys.executable, "-u", "-m", *args], env=env, stdout=handle, stderr=subprocess.STDOUT,
-                timeout=hours * 3600,
-            )  # fmt: skip
-            code_ = proc.returncode
-        except subprocess.TimeoutExpired:
-            code_ = -9
-    text = Path(log).read_text(errors="replace")
-    versions = {}
-    for name in RECORD:
-        with contextlib.suppress(importlib.metadata.PackageNotFoundError):
-            versions[name] = importlib.metadata.version(name)
-    names = [str(p.relative_to(out)) for p in Path(out).rglob("*") if p.is_file()]
-    return {
-        "exit": code_,
-        "seconds": time.time() - started,
-        "log_tail": text[-6000:],
-        "versions": versions,
-        "files": select_results(names),
-        "all_files": names,
-    }
-
-
-# ---- Modal -------------------------------------------------------------------------------------------------------
-
-
-def modal_step(kaggle: Any, step: str, bundle: bytes, commit: str, dry: bool) -> dict[str, Any]:
-    import modal
-
-    spec = STEPS[step]
-    ks = kaggle.STEPS[step]
-    gpu_count = spec["gpus"]
-    gpu = f"{GPUS['modal'][spec['gpu']]}:{gpu_count}" if spec["gpu"] else None
-    args = module_args(step, ks, "/inputs", "/work/" + ("llm" if step == "llm" else "scale"))
-    app = modal.App(f"nextplay-{step}")
-    inputs = modal.Volume.from_name("nextplay-inputs", create_if_missing=True)
-    work = modal.Volume.from_name("nextplay-work", create_if_missing=True)
-    image = modal.Image.debian_slim(python_version="3.12").pip_install(*pins(IMAGES[spec["image"]]))
-    if dry:
-        return {"args": args, "gpu": gpu, "image": IMAGES[spec["image"]]}
-    # upload inputs once (skipped when a file of the same size is already there)
-    present = {e.path: e.size for e in inputs.listdir("/", recursive=True)}
-    with inputs.batch_upload(force=True) as batch:
-        for remote, local in spec["inputs"].items():
-            if present.get(remote) != Path(local).stat().st_size:
-                print(f"uploading {remote}", flush=True)
-                batch.put_file(str(local), remote)
-    hours = spec["hours"]
-
-    @app.function(
-        image=image, gpu=gpu, timeout=int(hours * 3600) + 600, volumes={"/inputs": inputs, "/work": work},
-        cpu=None if gpu else 8, memory=65536, serialized=True,
-    )  # fmt: skip
-    def remote(bundle: bytes, args: list[str], commit: str, hours: float) -> dict[str, Any]:
-        result = execute(bundle, args, commit, args[args.index("--out") + 1], hours, "/tmp/job.log")
-        out = args[args.index("--out") + 1]
-        result["blobs"] = {n: Path(out, n).read_bytes() for n in result["files"]}
-        work.commit()
-        return result
-
-    started = datetime.now().astimezone()
-    with modal.enable_output(), app.run():
-        result = remote.remote(bundle, args, commit, hours)
-    result.update(started=started, args=args, gpu=spec["gpu"], gpu_count=gpu_count)
-    return result
 
 
 # ---- Lightning ---------------------------------------------------------------------------------------------------
@@ -397,26 +304,9 @@ def import_lightning(folder: Path, kaggle: Any, commit: str) -> list[str]:
 # ---- command line ------------------------------------------------------------------------------------------------
 
 
-def save(step: str, kaggle: Any, provider: str, commit: str, result: dict[str, Any]) -> None:
-    dest = results_dir(step, kaggle.STEPS[step])
-    logs = SCRATCH / "remote_out" / step
-    logs.mkdir(parents=True, exist_ok=True)
-    (logs / "job.log").write_text(result["log_tail"], encoding="utf-8")
-    if result["exit"] != 0:
-        sys.exit(f"{step} failed (exit {result['exit']}); log tail in {logs / 'job.log'}")
-    dest.mkdir(parents=True, exist_ok=True)
-    for name, blob in result["blobs"].items():
-        (dest / Path(name).name).write_bytes(blob)
-    hours = result["seconds"] / 3600
-    record = run_record(step, provider, commit, result["started"], hours, result["args"], result["gpu"],
-                        result["gpu_count"], result["versions"])  # fmt: skip
-    write_run_file(dest, provider, commit, record)
-    print(f"{step}: {hours:.2f} h, results in {dest.relative_to(ROOT)}", flush=True)
-
-
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("provider", choices=["modal", "lightning"])
+    ap.add_argument("provider", choices=["lightning"])  # Modal needs a card for its free credits: not used
     ap.add_argument("steps", nargs="+", choices=list(STEPS))
     ap.add_argument("--org", default="hmehta2584-org", help="Lightning organisation of the nextplay login")
     ap.add_argument("--teamspace", default="default-project")
@@ -433,24 +323,11 @@ def main() -> None:
             missing = [str(p) for p in STEPS[step]["inputs"].values() if not Path(p).exists()]
             if missing:
                 sys.exit(f"missing inputs for {step}: {missing}")
-        if args.provider == "modal":
-            env_file = ROOT / "secrets/modal.env"
-            if not env_file.exists():
-                sys.exit(f"{env_file} not found")
-            os.environ.update({k: v for k, v in read_env_file(env_file).items() if k.startswith("MODAL_")})
     print(f"code at {commit[:7]}; {args.provider}: {', '.join(args.steps)}", flush=True)
-    if args.provider == "lightning":
-        if args.dry_run:
-            print(steps_file(kaggle, args.steps))
-        else:
-            lightning_prepare(kaggle, args.steps, bundle, commit, args.org, args.teamspace)
-        return
-    for step in args.steps:
-        result = modal_step(kaggle, step, bundle, commit, args.dry_run)
-        if args.dry_run:
-            print(step, json.dumps(result))
-        else:
-            save(step, kaggle, "modal", commit, result)
+    if args.dry_run:
+        print(steps_file(kaggle, args.steps))
+    else:
+        lightning_prepare(kaggle, args.steps, bundle, commit, args.org, args.teamspace)
 
 
 if __name__ == "__main__":

@@ -84,25 +84,6 @@ def test_env_file_reading_never_needs_the_values_in_output(tmp_path: Path) -> No
     assert remote.read_env_file(path) == {"A": "1", "B": "two", "C": "three=3"}
 
 
-def test_execute_runs_a_module_from_the_bundle_and_reports(tmp_path: Path) -> None:
-    code = (
-        b"import os, json, sys\nopen(sys.argv[2] + '/r.json', 'w').write(json.dumps(os.environ['NEXTPLAY_COMMIT']))\n"
-    )
-    buf = io.BytesIO()
-    with tarfile.open(fileobj=buf, mode="w:gz") as tar:
-        info = tarfile.TarInfo("src/fakejob.py")
-        info.size = len(code)
-        tar.addfile(info, io.BytesIO(code))
-    out = tmp_path / "out"
-    result = remote.execute(
-        buf.getvalue(), ["fakejob", "--out", str(out)], "c0ffee", str(out), 0.01, str(tmp_path / "log")
-    )
-    assert result["exit"] == 0 and result["files"] == ["r.json"]
-    assert json.loads((out / "r.json").read_text()) == "c0ffee"
-    bad = remote.execute(buf.getvalue(), ["nosuchmodule"], "c0ffee", str(out), 0.01, str(tmp_path / "log"))
-    assert bad["exit"] != 0
-
-
 def test_lightning_steps_file_has_placeholders_and_time_limits() -> None:
     steps = ["scale-embed", "scale-twotower", "scale-ann", "scale-ranker"]
     rows = [line.split("\t") for line in remote.steps_file(kaggle, steps).splitlines()]
