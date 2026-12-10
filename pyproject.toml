@@ -29,6 +29,9 @@ serve = [
 loadtest = [
     "locust>=2.48.0",
 ]
+embed = [
+    "transformers==5.20.2",
+]
 
 [build-system]
 requires = ["hatchling"]

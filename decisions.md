@@ -116,3 +116,12 @@ Each entry: options considered, choice, why, and what would change it.
   SASRec was tuned on Kaggle; its refits reuse the validation settings and epoch counts, so a different device
   changes only floating-point noise, which the three seeds already measure. Each results folder says which
   device produced it.
+- **Update (Dec 10): TIGER and SASRec went back to Kaggle; the Mac runs the Electronics scale track.** On the
+  M4's GPU one TIGER epoch took 30 minutes (GPU at 99%), and SASRec did not finish a single epoch in 3 h 45 min
+  (a Kaggle T4 takes about 70 s). Both feed batches whose shapes change from batch to batch (TIGER's beam search,
+  SASRec's length-limited batches), and PyTorch's MPS backend builds a new compute graph for each new shape. No
+  results came from either Mac run; both were stopped and their systems run on Kaggle as first planned, so TIGER
+  and SASRec results all come from CUDA. The scale track's embedding step runs at 182 items/s on the M4 GPU
+  (74 on its CPU), about 2.5 h for 1.6M items, and its two-tower uses fixed-size batches, so X1 runs on the Mac
+  (scripts/local_job.py scale-*). Its two-tower training cap is raised from 1.5 to 8 hours per model, so the
+  fixed 5 epochs complete on slower hardware.

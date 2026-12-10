@@ -28,8 +28,29 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from launch import ROOT, SCRATCH, git, kaggle_job  # noqa: E402
 
 LOCAL = SCRATCH / "local"
-STEPS = ("tiger", "sasrec-test", "tiger-test", "sasrec-holdout")
+STEPS = (
+    "tiger",
+    "sasrec-test",
+    "tiger-test",
+    "sasrec-holdout",
+    # X1 (Electronics): the four steps share one work folder, so each reads the previous step's vectors and weights
+    "scale-embed",
+    "scale-twotower",
+    "scale-ann",
+    "scale-ranker",
+)
 NO_RANKS = ("data", "embed")
+
+
+def scale_flags(sub: str, data: Path, work: Path, baselines: Path) -> list[str]:
+    """The inputs of a nextplay.scale subcommand, all local: data tables, the shared work folder, baseline ranks."""
+    text = ["--text", str(work / "item_text.npy")]
+    return {
+        "embed": ["--data", str(data)],
+        "twotower": ["--data", str(data), *text, "--baselines", str(baselines)],
+        "ann": ["--vectors", str(work)],
+        "ranker": ["--data", str(data), *text, "--baselines", str(baselines), "--retrieval", str(work)],
+    }[sub]
 
 
 def host() -> str:
@@ -51,18 +72,20 @@ def main() -> None:
     category = name.replace("-", "_")
     data = LOCAL / "inputs" / f"data-{name}" / "data"
     text = LOCAL / "inputs" / f"embed-{name}" / "item_text.npy"
-    for needed in (data / "events.parquet", text):
+    scale = args.step.startswith("scale-")
+    for needed in (data / "events.parquet", *([] if scale else [text])):
         if not needed.exists():
             sys.exit(f"missing {needed}: download it from the Kaggle data/embed job output first")
 
     commit = git("rev-parse", "HEAD")
     tag = f"{args.step}-{name}-{commit[:7]}"
     tree = LOCAL / "trees" / f"{tag}-{int(time.time())}"
-    out = LOCAL / "out" / tag
+    out = LOCAL / "out" / (f"scale-{name}" if scale else tag)  # the scale steps keep one work folder
     others = LOCAL / "others" / tag
-    for folder in (out, others):
+    for folder in (others,) if scale else (out, others):
         shutil.rmtree(folder, ignore_errors=True)
-        folder.mkdir(parents=True)
+    out.mkdir(parents=True, exist_ok=True)
+    others.mkdir(parents=True)
     tree.parent.mkdir(parents=True, exist_ok=True)
     git("worktree", "add", "--detach", str(tree), commit)
     started = datetime.now().astimezone()
@@ -70,12 +93,17 @@ def main() -> None:
     try:
         # copies of the committed rank files of the steps the Kaggle job would mount, one folder per step
         for need in step["needs"]:
-            if need not in NO_RANKS:
+            if need not in NO_RANKS and not need.startswith("scale-"):
                 shutil.copytree(tree / "results" / category / job.STEPS[need]["folder"], others / need)
-        cmd = ["nice", "-n", "10", sys.executable, "-m", step["module"], "--out", str(out), "--data", str(data)]
-        if step["module"] == "nextplay.generative":
-            cmd += ["--text", str(text)]
-        cmd += ["--others", str(others), *step.get("args", [])]
+        cmd = ["nice", "-n", "10", sys.executable, "-m", step["module"], "--out", str(out)]
+        if scale:
+            sub = step["args"][0]
+            cmd += [*step["args"], *scale_flags(sub, data, out, others / "baselines")]
+        else:
+            cmd += ["--data", str(data)]
+            if step["module"] == "nextplay.generative":
+                cmd += ["--text", str(text)]
+            cmd += ["--others", str(others), *step.get("args", [])]
         if step.get("window"):
             cmd += ["--window", step["window"], "--frozen", str(tree / "results" / category)]
         cmd += args.extra
@@ -104,7 +132,8 @@ def main() -> None:
             "hours": round(hours, 2),
             "extra_args": args.extra,
         }
-        (dest / "local_run.json").write_text(json.dumps(record, indent=1) + "\n", encoding="utf-8")
+        record_name = f"local_run_{args.step}.json" if scale else "local_run.json"  # the scale steps share a folder
+        (dest / record_name).write_text(json.dumps(record, indent=1) + "\n", encoding="utf-8")
         print(f"results copied to {dest.relative_to(ROOT)}")
     print(f"{args.step}: exit {code} after {hours:.2f} h; log {LOCAL / f'{tag}.log'}", flush=True)
     sys.exit(code)

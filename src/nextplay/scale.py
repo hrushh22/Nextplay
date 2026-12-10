@@ -43,6 +43,7 @@ from nextplay.eval.protocol import (
     load_data,
     popularity_order,
 )
+from nextplay.parallel import visible_devices
 
 if TYPE_CHECKING:
     from torch import Tensor
@@ -143,7 +144,7 @@ def run_embed(folder: Path, out: Path, batch: int, devices: list[str] | None = N
     assert items["item"].to_list() == list(range(items.height)), "item ids must be 0..n-1"
     texts = items["text"].to_list()
     del items
-    devices = devices or [f"cuda:{i}" for i in range(torch.cuda.device_count())] or ["cpu"]
+    devices = devices or visible_devices()  # every CUDA GPU; else NEXTPLAY_DEVICE (mps) or the CPU
     started = time.time()
     encoders, dim = gpu_encoders(devices)
     out.mkdir(parents=True, exist_ok=True)
@@ -882,7 +883,7 @@ def main() -> None:
     from nextplay.models import dcn
 
     torch.set_num_threads(os.cpu_count() or 4)
-    device = "cuda:0" if torch.cuda.is_available() else "cpu"
+    device = visible_devices()[0]  # the first CUDA GPU; else NEXTPLAY_DEVICE (mps) or the CPU
     split = json.loads((folder.parent / "split.json").read_text(encoding="utf-8"))
     text = np.load(find(args.text, "item_text.npy")).astype(np.float32)
     meta = {"code_commit": os.environ.get("NEXTPLAY_COMMIT", "local"), "torch": torch.__version__}
