@@ -3,15 +3,19 @@
 from __future__ import annotations
 
 import multiprocessing
+import os
 from collections.abc import Callable, Sequence
 from concurrent.futures import ProcessPoolExecutor
 from typing import Any
 
 
 def visible_devices() -> list[str]:
+    """Every CUDA device; without CUDA, NEXTPLAY_DEVICE if set (``mps`` on an Apple GPU), else the CPU."""
     import torch
 
     n = torch.cuda.device_count()
+    if n == 0 and (chosen := os.environ.get("NEXTPLAY_DEVICE")):
+        return [chosen]
     return [f"cuda:{i}" for i in range(n)] if n > 1 else ["cuda" if n == 1 else "cpu"]
 
 

@@ -99,3 +99,18 @@ Each entry: options considered, choice, why, and what would change it.
   targets are in the two-tower top 200, which caps Recall@200.
 - **Would change it:** a test-window result in which the gap to SASRec closes, which would point to validation
   overfitting in the ranker's choices.
+
+## 11. GPU steps on the Mac's Apple GPU when it is free
+
+- **Decision:** GPU steps whose inputs are the data tables, item text vectors and committed rank files (TIGER,
+  SASRec test and holdout refits) may run on the development Mac (Apple M4, PyTorch MPS) through
+  scripts/local_job.py instead of waiting for Kaggle GPU hours. The run uses a worktree of a commit and the
+  committed frozen settings, exactly as the Kaggle job does, and each results folder records where it ran
+  (local_run.json, and `device` in the summaries).
+- **Why:** nextplay has at most 10 Kaggle GPU hours before the deadline, and they open on Dec 11. Running the
+  primary systems on the Mac frees those hours for the LLM reranker and the Electronics scale track.
+- **TIGER tuning cap:** the Kaggle job capped tuning at 2 hours so that the larger TIGER option could be skipped
+  to protect the GPU quota. The Mac has no quota, so the cap is lifted (`--tuning-hours 99`) and both
+  pre-registered options are trained; this is the full search the pre-registration describes.
+- **Cost:** results are not bit-identical across hardware. Seeds already measure run-to-run spread, and every
+  system's test and holdout refits run on the same device as its validation run.

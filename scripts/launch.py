@@ -48,7 +48,7 @@ def read(ledger: Path) -> list[dict[str, Any]]:
 
 
 def used(entries: list[dict[str, Any]], week_start: datetime) -> float:
-    return sum(e["hours"] for e in entries if datetime.fromisoformat(e["pushed_at"]) >= week_start)
+    return float(sum(e["hours"] for e in entries if datetime.fromisoformat(e["pushed_at"]) >= week_start))
 
 
 def main() -> None:
