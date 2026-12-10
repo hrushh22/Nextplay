@@ -89,6 +89,15 @@ STEPS: dict[str, dict[str, Any]] = {
         "folder": "ranker",
         "system": True,
     },
+    # serving artifacts and the site's demo bundle from the validation-window weights (CPU); the test refits save
+    # no two-tower weights and no calibrator. The bundle (demo/) is downloaded; the full artifacts stay on Kaggle.
+    "export": {
+        "module": "nextplay.serving.export",
+        "packages": ["onnx", "onnxruntime"],
+        "needs": ["data", "embed", "twotower", "ranker"],
+        "folder": "export",
+        "system": True,
+    },
 }
 TEST_NEEDS = ["data", "embed", "baselines-test"]
 STEPS |= {
@@ -287,7 +296,10 @@ def settings_files(category_dir: str) -> list[str]:
 def pack(commit: str, files: list[str]) -> bytes:
     """`src/` at the commit, plus the working-tree copies of `files` (checked clean), as one tar.gz."""
     archive = subprocess.run(
-        ["git", "archive", "--format=tar", commit, "src"], cwd=ROOT, check=True, capture_output=True
+        ["git", "archive", "--format=tar", commit, "src", "scripts/export_demo.py"],
+        cwd=ROOT,
+        check=True,
+        capture_output=True,
     ).stdout
     out = io.BytesIO()
     with tarfile.open(fileobj=io.BytesIO(archive)) as source, tarfile.open(fileobj=out, mode="w:gz") as target:
@@ -354,7 +366,7 @@ def download(name: str) -> Path:
             "-p",
             str(tmp),
             "--file-pattern",
-            r"(.*\.(json|log)|ranks_.*\.parquet|llm_candidates\.parquet)$",
+            r"(.*\.(json|log)|ranks_.*\.parquet|llm_candidates\.parquet|demo/.*)$",
         ],
         check=True,
         capture_output=True,

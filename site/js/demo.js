@@ -91,7 +91,8 @@
     var box = $("examples");
     list.forEach(function (e) {
       var picks = [];
-      for (var i = 0; i < titles.length && picks.length < (e.take || 4); i++) if (titles[i].indexOf(e.contains) >= 0) picks.push(i);
+      if (e.titles) e.titles.forEach(function (t) { var i = titles.indexOf(t); if (i >= 0) picks.push(i); });
+      else for (var i = 0; i < titles.length && picks.length < (e.take || 4); i++) if (titles[i].indexOf(e.contains) >= 0) picks.push(i);
       if (!picks.length) return;
       var b = document.createElement("button"); b.type = "button"; b.textContent = e.name; b.style.marginRight = ".4rem";
       b.onclick = function () { history = picks.slice(); update(); };
