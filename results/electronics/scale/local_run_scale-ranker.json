@@ -1,0 +1,9 @@
+{
+ "step": "scale-ranker",
+ "code_commit": "7d2c48780e34839b146dfda25d7ac82ef07c55d5",
+ "device": "mps",
+ "host": "Apple M4, macOS 27.2.1",
+ "started": "2026-12-10T18:29:33.604198-08:00",
+ "hours": 5.01,
+ "extra_args": []
+}

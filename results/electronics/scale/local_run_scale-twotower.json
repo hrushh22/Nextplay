@@ -1,0 +1,14 @@
+{
+ "step": "scale-twotower",
+ "code_commit": "7d2c48780e34839b146dfda25d7ac82ef07c55d5",
+ "device": "mps",
+ "host": "Apple M4, macOS 27.2.1",
+ "started": "2026-12-10T16:44:51.068519-08:00",
+ "hours": 1.72,
+ "extra_args": [
+  "--max-train-hours",
+  "8",
+  "--eval-chunk",
+  "128"
+ ]
+}
