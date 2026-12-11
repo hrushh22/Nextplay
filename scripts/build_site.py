@@ -50,7 +50,7 @@ SECTIONS: dict[str, list[str]] = {
 
 ORT_VERSION = "1.31.1"
 ORT_INTEGRITY = "sha512-5GeH+bWQ+HxM10z7erGlsWqryrwMbSvm/1tkIsKTT48g0fI19VXVVC435t4t7VsPdSQeS7NmuZPXrQ73k82URw=="
-ORT_FILES = ("ort.min.js", "ort-wasm-simd-threaded.mjs", "ort-wasm-simd-threaded.wasm")
+ORT_FILES = ("ort.wasm.min.js", "ort-wasm-simd-threaded.mjs", "ort-wasm-simd-threaded.wasm")
 
 REF = re.compile(r"<(?P<tag>\w+)[^>]*\bdata-n=\"(?P<ref>[^\"]+)\"(?P<attrs>[^>]*)>.*?</(?P=tag)>", re.DOTALL)
 FMT = re.compile(r"data-fmt=\"([^\"]+)\"")

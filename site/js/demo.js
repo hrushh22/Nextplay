@@ -9,7 +9,7 @@
 
   function load() {
     if (typeof ort === "undefined") throw new Error("onnxruntime-web is not on this site (site/vendor/ort is built in CI by scripts/build_site.py --vendor-ort)");
-    ort.env.wasm.wasmPaths = "vendor/ort/";
+    ort.env.wasm.wasmPaths = new URL("vendor/ort/", document.baseURI).href;
     ort.env.wasm.numThreads = 1;
     return json("manifest.json").then(function (m) {
       var names = Object.keys(m.files);
