@@ -1,0 +1,9 @@
+{
+ "step": "scale-embed",
+ "code_commit": "5b288baea3241af8bdcc10747b273ef89fa674ab",
+ "device": "cpu",
+ "host": "Apple M4, macOS 27.2.1",
+ "started": "2026-12-10T10:31:00.995270-08:00",
+ "hours": 5.93,
+ "extra_args": []
+}

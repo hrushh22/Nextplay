@@ -1,0 +1,20 @@
+{
+ "model": "BAAI/bge-small-en-v1.5",
+ "revision": "5c38ec7c405ec4b44b94cc5a9bb96e735b38267a",
+ "max_tokens": 256,
+ "shape": [
+  1609918,
+  384
+ ],
+ "dtype": "float16 weights and activations on GPU, float32 normalisation, stored float16",
+ "devices": [
+  "cpu"
+ ],
+ "batch": 256,
+ "resumed_vectors": 683008,
+ "sha256": "5bc40000ec5f400d9b6cfb1b5ef347514db8b356540eadf930606c6f7ee0dfdb",
+ "torch": "2.15.0",
+ "transformers": "5.20.2",
+ "code_commit": "5b288baea3241af8bdcc10747b273ef89fa674ab",
+ "seconds": 20984
+}

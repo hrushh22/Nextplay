@@ -345,7 +345,7 @@ def train_scale(
 
     def to_device(a: Any) -> Tensor:
         t = torch.from_numpy(a)
-        return t.pin_memory().to(device, non_blocking=True) if pin else t
+        return t.pin_memory().to(device, non_blocking=True) if pin else t  # MPS: moved by the main thread
 
     def epoch_batches(order: Ints) -> Any:
         for start in range(0, len(order) - cfg.batch + 1, cfg.batch):
@@ -360,7 +360,9 @@ def train_scale(
         model.train()
         losses: list[Tensor] = []
         started = time.time()
-        for *batch, uniform in prefetch(partial(epoch_batches, order)):
+        for packed in prefetch(partial(epoch_batches, order)):
+            # MPS is not thread-safe, so off CUDA the producer thread stays on the CPU and the copy happens here
+            *batch, uniform = packed if pin else tuple(a.to(device) for a in packed)
             loss = step_loss(model, tuple(batch), uniform, log_q)
             optimizer.zero_grad()
             loss.backward()

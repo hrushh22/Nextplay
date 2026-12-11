@@ -125,3 +125,9 @@ Each entry: options considered, choice, why, and what would change it.
   (74 on its CPU), about 2.5 h for 1.6M items, and its two-tower uses fixed-size batches, so X1 runs on the Mac
   (scripts/local_job.py scale-*). Its two-tower training cap is raised from 1.5 to 8 hours per model, so the
   fixed 5 epochs complete on slower hardware.
+
+  Update, Dec 10 (embedding): all 1.6M item vectors were computed on the Mac across several resumed sessions, the
+  first 683,008 on its GPU (MPS) and the rest on its CPU. embed.json's `devices`, `seconds` and `dtype` text describe
+  only the last session (and its "on GPU" wording does not apply to the CPU part), so they are not a throughput
+  figure. The first Mac two-tower attempt stopped after a minute with a device error: the batch-preparation thread
+  was copying to the Mac GPU while training used it. Off CUDA the copy now happens on the main thread.
