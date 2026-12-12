@@ -1,1 +1,25 @@
-locked 2026-12-12T22:07:40Z by 48029abeca8da169148c9d274082312301848f22
+{
+ "code_commit": "086743d28e0c2ace128e7225caee5b779a4565d7",
+ "code_sha256": "6be4471aeae1a9fea7b2e7a669d17b1969bb13b9715ef414e082eda10612a52f",
+ "files": {
+  "results/video_games/ranker/summary_no_content.json": "73e9a1ffb15d3187f1057a7fd2a9d61bb4389cf9baf2a99861646677ca9fa500",
+  "results/video_games/ranker/summary_no_covisitation.json": "fe1a6aa233d04cb8df34f2349d3cf5408864e19daa039f7e273d72360fd1fe5e",
+  "results/video_games/ranker/summary_no_popularity.json": "021473ea90641badfb6496d325d61d4a80d53dd8e0ff21c33b93622797957a79",
+  "results/video_games/ranker/summary_no_retrieval.json": "e6eabf0cee51aae8712dee5cdaa6c49c08fa96cd25de1b0002a75b80e16f8ed3",
+  "results/video_games/ranker/summary_no_user.json": "ddaadf8d93228454c9fc96618f40c598ec01554be7e48c3a3bef55c77c2a9e47",
+  "results/video_games/ranker/summary_retrieval_only.json": "aefcb91c2157488e6388792d9c1999bfa060aec56f55f05e28b099b20438b2db",
+  "results/video_games/ranker/summary_two_stage.json": "19037aa45d02ce34d872d257dea1a3758ce2902af9e8d33299cedcfe1d2eb523",
+  "results/video_games/ranker/tuning_ranker.json": "06453035f63b1cf7b34adf4d2f57d0658798f66d672dfa5445f22b00ccf4a3d1",
+  "results/video_games/sasrec/summary_sasrec.json": "f06ec58143a66d57c24b5f65dc58c85e3465a56ecd40a4bc08ba8474d964488c",
+  "results/video_games/sasrec/tuning_sasrec.json": "063a0d6442ae1e1784079054095488165053fbf1b0fb2b79bee360d72ec68182",
+  "results/video_games/split.json": "37575b2a0fb7d9b2ef78a44d215e402ee691de22700a3d7bb7bc2681d7933eac",
+  "results/video_games/twotower/summary_no_id_dropout.json": "d5d5ca380fcef54dfa096a7b1ccfdd46a3c43485d4ef22d6f62e748b29068516",
+  "results/video_games/twotower/summary_no_logq.json": "70ad103a61edc5dee4b7ca3750fee4a17c9bb943dd4b54316981a0436ea7fce0",
+  "results/video_games/twotower/summary_no_text.json": "e7adbe58d5e053661e544dcb83da9dabc827414ae89b2ad1e06bf6a62ac115b8",
+  "results/video_games/twotower/summary_twotower.json": "2ba2e4a4fbb684da4e520a92d6b8a2dfba9351ca81a56779d241f64005f6a92c",
+  "results/video_games/twotower/tuning_twotower.json": "856ea0325781545f2e9fda518e4a1bc735b7d1d70eb0b77afedbbc9b587ebe4f",
+  "results/video_games/val/summary_bpr.json": "4d19dcd0a65cf3b96876a180362e6afba2d29450d1222fdc6c535d86ce396bd5",
+  "results/video_games/val/summary_covisitation.json": "c7e7ab3c969be6501527717fa0df93e45dfe495242ab3c1563c00d5e03b7a874",
+  "results/video_games/val/summary_popularity.json": "615d9f3b114744e23d0ee21529b9a0e1dbe645beeabfd5bbeec5686c441d855a"
+ }
+}
