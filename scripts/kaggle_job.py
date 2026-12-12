@@ -132,7 +132,7 @@ STEPS |= {
         "folder": "test/sasrec",
         "system": True,
         "gpu": True,
-        "max_hours": 1.0,
+        "max_hours": 1.5,
         "window": "test",
     },
     "tiger-test": {
