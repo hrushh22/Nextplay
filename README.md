@@ -2,8 +2,7 @@
 
 What should you play next? A two-stage recommender (two-tower retrieval → FAISS ANN → DCN-v2 ranking) compared with SASRec sequential and TIGER semantic-ID generative retrieval on Amazon Reviews 2023 Video Games.
 
-**Status: holdout A/B replay complete. TIGER test/holdout pending (Mac MPS run in progress).**
-Every number here is generated from files in `results/` and checked in CI.
+Every number here is generated from files in `results/` and checked in CI. TIGER test/holdout results are pending (val run in progress on a local GPU).
 
 ## Results
 
