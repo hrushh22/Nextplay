@@ -2,7 +2,7 @@
 
 What should you play next? A two-stage recommender (two-tower retrieval → FAISS ANN → DCN-v2 ranking) compared with SASRec sequential and TIGER semantic-ID generative retrieval on Amazon Reviews 2023 Video Games.
 
-**Status: results complete through holdout window; TIGER holdout pending.**
+**Status: holdout A/B replay complete. TIGER test/holdout pending (Mac MPS run in progress).**
 Every number here is generated from files in `results/` and checked in CI.
 
 ## Results
@@ -45,7 +45,22 @@ Scored once against `evals/holdout.lock` (code commit `4241367`, 19 settings fil
 
 | System | NDCG@10 | Recall@50 | Recall@100 | Cold-item Recall@50 | Coverage@10 |
 |---|---|---|---|---|---|
-| SASRec (3 seeds) | pending | | | | |
+| SASRec (3 seeds) | 0.0237 [0.0225, 0.0250] | 0.0967 [0.0936, 0.0997] | 0.1342 [0.1306, 0.1376] | 0.0000 [0.0000, 0.0000] | 15.11% |
+| **Two-stage: two-tower top-200 + DCN-v2 (3 seeds)** | **0.0325 [0.0310, 0.0341]** | **0.1271 [0.1235, 0.1307]** | **0.1737 [0.1697, 0.1777]** | 0.0019 [0.0011, 0.0028] | 1.39% |
+
+**A/B replay** (SASRec = control, two-stage = treatment, 26,700 users, hit@10 as primary metric):
+
+| Test | Δ hit@10 | 95 % CI | p-value |
+|---|---|---|---|
+| Welch t-test | +0.0138 | [0.0093, 0.0183] | 1.8 × 10⁻⁹ |
+| Bootstrap | +0.0138 | [0.0093, 0.0184] | < 10⁻⁴ |
+| CUPED-adjusted Welch | +0.0138 | [0.0093, 0.0183] | 1.8 × 10⁻⁹ |
+
+SRM p = 0.88 (no sample-ratio mismatch). All three tests agree: two-stage lifts hit@10 by **+33 %** over SASRec (p < 10⁻⁸).
+
+| System | NDCG@10 | Recall@50 | Recall@100 | Cold-item Recall@50 | Coverage@10 |
+|---|---|---|---|---|---|
+| SASRec (3 seeds) | 0.0237 [0.0225, 0.0250] | 0.0967 [0.0936, 0.0997] | 0.1342 [0.1306, 0.1376] | 0.0000 [0.0000, 0.0000] | 15.11% |
 | **Two-stage: two-tower top-200 + DCN-v2 (3 seeds)** | **0.0325 [0.0310, 0.0341]** | **0.1271 [0.1235, 0.1307]** | **0.1737 [0.1697, 0.1777]** | 0.0019 [0.0011, 0.0028] | 1.39% |
 
 ### Electronics scale track
