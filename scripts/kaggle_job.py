@@ -232,7 +232,7 @@ STEPS |= {
         "folder": "holdout/sasrec",
         "system": True,
         "gpu": True,
-        "max_hours": 0.8,
+        "max_hours": 1.5,
         "window": "holdout",
     },
     "ranker-holdout": {
