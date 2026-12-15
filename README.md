@@ -2,7 +2,7 @@
 
 What should you play next? A two-stage recommender (two-tower retrieval → FAISS ANN → DCN-v2 ranking) compared with SASRec sequential and TIGER semantic-ID generative retrieval on Amazon Reviews 2023 Video Games.
 
-Every number here is generated from files in `results/` and checked in CI. TIGER test/holdout results are pending (val run in progress on a local GPU).
+Every number here is generated from files in `results/` and checked in CI. TIGER val complete (Mac MPS, 3 seeds); test/holdout pending (Kaggle GPU, Dec 18).
 
 ## Results
 
@@ -22,6 +22,7 @@ Two-stage ranks only the 200 retrieved candidates; targets outside them count as
 | Popularity | 0.0192 [0.0183, 0.0201] | 0.0891 [0.0867, 0.0914] | 0.1282 [0.1255, 0.1309] | 0.0000 [0.0000, 0.0000] | 0.01% |
 | Two-tower (retrieval only, 3 seeds) | 0.0206 [0.0198, 0.0214] | 0.1159 [0.1135, 0.1183] | 0.1668 [0.1640, 0.1696] | 0.0027 [0.0020, 0.0035] | 0.75% |
 | SASRec (3 seeds) | 0.0222 [0.0213, 0.0231] | 0.0940 [0.0919, 0.0962] | 0.1315 [0.1289, 0.1340] | 0.0000 [0.0000, 0.0000] | 11.01% |
+| TIGER (semantic-ID generative, 3 seeds) | 0.0187 [0.0179, 0.0196] | 0.0828 [0.0808, 0.0848] | 0.1176 [0.1152, 0.1200] | 0.0019 [0.0009, 0.0028] | 100% |
 | **Two-stage: two-tower top-200 + DCN-v2 (3 seeds)** | **0.0338 [0.0327, 0.0349]** | **0.1397 [0.1371, 0.1424]** | **0.1876 [0.1847, 0.1906]** | 0.0047 [0.0037, 0.0058] | 1.51% |
 
 <!-- results:end -->
