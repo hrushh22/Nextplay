@@ -8,7 +8,7 @@ Every number here is generated from files in `results/` and checked in CI. TIGER
 
 The experiment follows a pre-registered three-window protocol: validation (hyperparameter selection), test (system selection), holdout (locked one-shot A/B replay). Numbers are NDCG@10 means over users, with 95 % bootstrap CIs.
 
-### Validation window — 72,833 events, 52,905 users
+### Validation window - 72,833 events, 52,905 users
 
 Popularity, co-visitation, BPR, and SASRec cannot recommend unseen items; cold-item recall is 0 by construction.
 Two-stage ranks only the 200 retrieved candidates; targets outside them count as misses.
