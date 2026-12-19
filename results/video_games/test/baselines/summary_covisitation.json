@@ -137,7 +137,7 @@
    }
   }
  },
- "seconds": 38,
+ "seconds": 26,
  "refit": {
   "window": "test",
   "settings": [
@@ -145,5 +145,5 @@
    "results/video_games/val/summary_popularity.json"
   ]
  },
- "code_commit": "6c0351c0aef43ee80ec9d351fcae9965e6c62a0b"
+ "code_commit": "9b21d19cde73225567d5da71794520718d080e10"
 }
